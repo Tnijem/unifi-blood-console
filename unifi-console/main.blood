@@ -1,0 +1,428 @@
+namespace unifi_console
+
+// UniFi Command Console — Read-Only Native Blood HTTP Server
+// Strictly GET/HEAD only. 100% env-configured; zero hardcoded site IDs, paths, or secrets.
+
+const BLOOD_VERSION: str = "0.0.25"
+
+struct Config {
+    port: u16,
+    web_dir: str,
+    cache_ttl_ns: u64,
+    console_title: str,
+    sm_api_key: str,
+    protect_base_url: str,
+    protect_api_key: str,
+    access_base_url: str,
+    access_api_token: str,
+    demo_mode: bool,
+}
+
+struct TelemetryCache {
+    hosts_json: str,
+    sites_json: str,
+    devices_json: str,
+    prot_meta: str,
+    prot_cameras: str,
+    prot_sensors: str,
+    prot_sirens: str,
+    prot_chimes: str,
+    prot_nvrs: str,
+    acc_doors: str,
+    acc_configured: bool,
+    acc_ok: bool,
+    sm_ok: bool,
+    prot_configured: bool,
+    prot_ok: bool,
+    last_poll_ns: u64,
+    last_poll_epoch: i64,
+    poll_ms: u64,
+    requests: u64,
+    binary_bytes: u64,
+    pid: u32,
+}
+
+fn json_escape(s: str) -> str {
+    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", "")
+}
+
+fn load_config() -> Config needs { std.sys.Env, std.sys.Fs } {
+    let port_str = std.sys.Env.var_non_empty("UNIFI_PORT") ?? "8787"
+    let port_u64 = std.num.parse_u64(port_str.trim()) ?? 8787
+    let port: u16 = if port_u64 > 0 && port_u64 <= 65535 { port_u64.to_u16() } else { 8787 }
+
+    let ttl_str = std.sys.Env.var_non_empty("UNIFI_CACHE_TTL_SEC") ?? "60"
+    let ttl_sec = std.num.parse_u64(ttl_str.trim()) ?? 60
+    let cache_ttl_ns = if ttl_sec >= 5 { ttl_sec * 1_000_000_000 } else { 5_000_000_000 }
+
+    let web_dir = std.sys.Env.var_non_empty("UNIFI_WEB_DIR") ?? "./web"
+    let console_title = std.sys.Env.var_non_empty("UNIFI_CONSOLE_TITLE") ?? "UNIFI COMMAND"
+    let sm_api_key = (std.sys.Env.var_non_empty("UNIFI_SM_API_KEY") ?? "").trim()
+    let protect_base_url = (std.sys.Env.var_non_empty("UNIFI_PROTECT_BASE_URL") ?? "").trim()
+
+    let prot_key_env = (std.sys.Env.var_non_empty("UNIFI_PROTECT_API_KEY") ?? "").trim()
+    let prot_key_file = (std.sys.Env.var_non_empty("UNIFI_PROTECT_API_KEY_FILE") ?? "").trim()
+    let protect_api_key = if !prot_key_env.is_empty() {
+        prot_key_env
+    } else if !prot_key_file.is_empty() {
+        (std.sys.Fs.read_text(prot_key_file) ?? "").trim()
+    } else {
+        ""
+    }
+
+    let access_base_url = (std.sys.Env.var_non_empty("UNIFI_ACCESS_BASE_URL") ?? "").trim()
+    let access_api_token = (std.sys.Env.var_non_empty("UNIFI_ACCESS_API_TOKEN") ?? "").trim()
+    let demo_raw = (std.sys.Env.var_non_empty("UNIFI_DEMO_MODE") ?? "").trim().lower()
+    let demo_mode = demo_raw == "1" || demo_raw == "true" || demo_raw == "yes"
+
+    Config {
+        port: port,
+        web_dir: web_dir,
+        cache_ttl_ns: cache_ttl_ns,
+        console_title: console_title,
+        sm_api_key: sm_api_key,
+        protect_base_url: protect_base_url,
+        protect_api_key: protect_api_key,
+        access_base_url: access_base_url,
+        access_api_token: access_api_token,
+        demo_mode: demo_mode,
+    }
+}
+
+fn empty_cache(binary_bytes: u64, pid: u32, cfg: Config) -> TelemetryCache {
+    TelemetryCache {
+        hosts_json: "{\"data\":[]}",
+        sites_json: "{\"data\":[]}",
+        devices_json: "{\"data\":[]}",
+        prot_meta: "null",
+        prot_cameras: "[]",
+        prot_sensors: "[]",
+        prot_sirens: "[]",
+        prot_chimes: "[]",
+        prot_nvrs: "null",
+        acc_doors: "[]",
+        acc_configured: !cfg.access_base_url.is_empty() && !cfg.access_api_token.is_empty(),
+        acc_ok: false,
+        sm_ok: false,
+        prot_configured: !cfg.protect_base_url.is_empty() && !cfg.protect_api_key.is_empty(),
+        prot_ok: false,
+        last_poll_ns: 0,
+        last_poll_epoch: 0,
+        poll_ms: 0,
+        requests: 0,
+        binary_bytes: binary_bytes,
+        pid: pid,
+    }
+}
+
+fn is_valid_json_fragment(s: str) -> bool {
+    let t = s.trim()
+    if t.is_empty() {
+        false
+    } else {
+        t.starts_with("{") || t.starts_with("[")
+    }
+}
+
+fn curl_get(url: str, header_name: str, header_val: str) -> str needs { std.sys.Process } {
+    if header_val.is_empty() || url.is_empty() {
+        return ""
+    }
+    let args = Vec.new<str>()
+    args.push("-sS")
+    args.push("--max-time")
+    args.push("15")
+    args.push("-H")
+    args.push("Accept: application/json")
+    args.push("-H")
+    args.push("${header_name}: ${header_val}")
+    args.push(url.clone())
+
+    let cmd = std.sys.Command {
+        program: "curl",
+        args: move args,
+        cwd: "/tmp",
+        stdout: std.sys.Stream.Capture,
+        stderr: std.sys.Stream.Null,
+        timeout_ns: 20_000_000_000,
+    }
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        match out.status {
+            std.sys.Exit.Code { code: 0 } => out.stdout.trim(),
+            _ => "",
+        }
+    } catch {
+        _ => ""
+    }
+}
+
+fn poll_all(mut cache: TelemetryCache, cfg: Config) needs { std.sys.Process, std.sys.Clock } {
+    let t0 = std.sys.Clock.now()
+
+    if cfg.demo_mode {
+        // Demo mode never contacts Ubiquiti; telemetry comes from web/demo-overview.json.
+        cache.sm_ok = true
+        cache.prot_configured = true
+        cache.prot_ok = true
+        cache.poll_ms = 1
+        cache.last_poll_ns = t0
+        let dwall = std.sys.Clock.wall()
+        cache.last_poll_epoch = dwall.ns / 1_000_000_000
+        return
+    }
+
+    if !cfg.sm_api_key.is_empty() {
+        let hosts = curl_get("https://api.ui.com/v1/hosts", "X-API-KEY", cfg.sm_api_key)
+        let sites = curl_get("https://api.ui.com/v1/sites", "X-API-KEY", cfg.sm_api_key)
+        let devices = curl_get("https://api.ui.com/v1/devices", "X-API-KEY", cfg.sm_api_key)
+        let ok_count: u64 = 0
+        if is_valid_json_fragment(hosts) { cache.hosts_json = hosts; ok_count = ok_count + 1 }
+        if is_valid_json_fragment(sites) { cache.sites_json = sites; ok_count = ok_count + 1 }
+        if is_valid_json_fragment(devices) { cache.devices_json = devices; ok_count = ok_count + 1 }
+        cache.sm_ok = ok_count == 3
+    }
+
+    if cache.prot_configured {
+        let pbase = cfg.protect_base_url
+        let meta = curl_get("${pbase}/meta/info", "X-API-Key", cfg.protect_api_key)
+        let cameras = curl_get("${pbase}/cameras", "X-API-Key", cfg.protect_api_key)
+        let sensors = curl_get("${pbase}/sensors", "X-API-Key", cfg.protect_api_key)
+        let sirens = curl_get("${pbase}/sirens", "X-API-Key", cfg.protect_api_key)
+        let chimes = curl_get("${pbase}/chimes", "X-API-Key", cfg.protect_api_key)
+        let nvrs = curl_get("${pbase}/nvrs", "X-API-Key", cfg.protect_api_key)
+        let pok: u64 = 0
+        if is_valid_json_fragment(meta) { cache.prot_meta = meta; pok = pok + 1 }
+        if is_valid_json_fragment(cameras) { cache.prot_cameras = cameras; pok = pok + 1 }
+        if is_valid_json_fragment(sensors) { cache.prot_sensors = sensors; pok = pok + 1 }
+        if is_valid_json_fragment(sirens) { cache.prot_sirens = sirens; pok = pok + 1 }
+        if is_valid_json_fragment(chimes) { cache.prot_chimes = chimes; pok = pok + 1 }
+        if is_valid_json_fragment(nvrs) { cache.prot_nvrs = nvrs; pok = pok + 1 }
+        cache.prot_ok = pok > 0
+    }
+
+    if cache.acc_configured {
+        let doors = curl_get("${cfg.access_base_url}/doors", "Authorization", "Bearer ${cfg.access_api_token}")
+        if is_valid_json_fragment(doors) {
+            cache.acc_doors = doors
+            cache.acc_ok = true
+        } else {
+            cache.acc_ok = false
+        }
+    }
+
+    let t1 = std.sys.Clock.now()
+    cache.poll_ms = if t1 > t0 { (t1 - t0) / 1_000_000 } else { 0 }
+    cache.last_poll_ns = t1
+    let wall = std.sys.Clock.wall()
+    cache.last_poll_epoch = wall.ns / 1_000_000_000
+}
+
+fn ensure_fresh(mut cache: TelemetryCache, cfg: Config, force: bool) needs { std.sys.Process, std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    let stale = cache.last_poll_ns == 0 || (now > cache.last_poll_ns && (now - cache.last_poll_ns) > cfg.cache_ttl_ns)
+    if force || stale {
+        poll_all(mut cache, cfg)
+    }
+}
+
+fn runtime_json(cache: TelemetryCache, cfg: Config) -> str needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    let age_sec = if cache.last_poll_ns > 0 && now > cache.last_poll_ns {
+        (now - cache.last_poll_ns) / 1_000_000_000
+    } else {
+        0
+    }
+    let sm_s = if cache.sm_ok { "true" } else { "false" }
+    let pr_c = if cache.prot_configured { "true" } else { "false" }
+    let pr_s = if cache.prot_ok { "true" } else { "false" }
+    let ac_c = if cache.acc_configured { "true" } else { "false" }
+    let ac_s = if cache.acc_ok { "true" } else { "false" }
+    let demo_s = if cfg.demo_mode { "true" } else { "false" }
+    let title = json_escape(cfg.console_title)
+    "{\"language\":\"Blood\",\"version\":\"${BLOOD_VERSION}\",\"consoleTitle\":\"${title}\",\"port\":${cfg.port},\"binaryBytes\":${cache.binary_bytes},\"pollMs\":${cache.poll_ms},\"lastPollEpoch\":${cache.last_poll_epoch},\"cacheAgeSec\":${age_sec},\"requests\":${cache.requests},\"pid\":${cache.pid},\"readOnly\":true,\"outboundTls\":\"curl\",\"siteManagerOk\":${sm_s},\"protectConfigured\":${pr_c},\"protectOk\":${pr_s},\"accessConfigured\":${ac_c},\"accessOk\":${ac_s},\"demoMode\":${demo_s}}"
+}
+
+fn access_payload(cache: TelemetryCache) -> str {
+    let status = if cache.acc_ok {
+        "connected"
+    } else if cache.acc_configured {
+        "unreachable"
+    } else {
+        "lan_required"
+    }
+    let note = if cache.acc_ok {
+        "Live UniFi Access door lock states connected."
+    } else if cache.acc_configured {
+        "UNIFI_ACCESS_BASE_URL is configured but unreachable from this host; showing live Access hardware from Site Manager."
+    } else {
+        "Showing live Access hubs & readers from Site Manager. Set UNIFI_ACCESS_BASE_URL (LAN/Tailscale controller port 12445) + UNIFI_ACCESS_API_TOKEN for live door lock states and entry logs."
+    }
+    "{\"connectorStatus\":\"${status}\",\"doors\":${cache.acc_doors},\"note\":\"${note}\"}"
+}
+
+fn protect_json(cache: TelemetryCache, cfg: Config) -> str needs { std.sys.Clock } {
+    let rt = runtime_json(cache, cfg)
+    "{\"configured\":${if cache.prot_configured { "true" } else { "false" }},\"meta\":${cache.prot_meta},\"cameras\":${cache.prot_cameras},\"sensors\":${cache.prot_sensors},\"sirens\":${cache.prot_sirens},\"chimes\":${cache.prot_chimes},\"nvrs\":${cache.prot_nvrs},\"runtime\":${rt}}"
+}
+
+fn access_json(cache: TelemetryCache, cfg: Config) -> str needs { std.sys.Clock } {
+    let rt = runtime_json(cache, cfg)
+    let ap = access_payload(cache)
+    "{\"access\":${ap},\"runtime\":${rt}}"
+}
+
+fn overview_json(cache: TelemetryCache, cfg: Config) -> str needs { std.sys.Clock } {
+    let rt = runtime_json(cache, cfg)
+    let ap = access_payload(cache)
+    "{\"runtime\":${rt},\"hosts\":${cache.hosts_json},\"sites\":${cache.sites_json},\"devices\":${cache.devices_json},\"protect\":{\"configured\":${if cache.prot_configured { "true" } else { "false" }},\"meta\":${cache.prot_meta},\"cameras\":${cache.prot_cameras},\"sensors\":${cache.prot_sensors},\"sirens\":${cache.prot_sirens},\"chimes\":${cache.prot_chimes},\"nvrs\":${cache.prot_nvrs}},\"access\":${ap}}"
+}
+
+fn send_http(fd: std.os.Fd, status: str, content_type: str, body: str, head_only: bool) needs { std.sys.Net } {
+    let len = body.len()
+    let header = "HTTP/1.1 ${status}\r\nContent-Type: ${content_type}\r\nContent-Length: ${len}\r\nCache-Control: no-store\r\nX-Powered-By: Blood/${BLOOD_VERSION}\r\nX-Read-Only: true\r\nConnection: close\r\n\r\n"
+    let out = std.bytes.Bytes.with_capacity(header.len() + if head_only { 0 } else { len })
+    out.push_str(header)
+    if !head_only {
+        out.push_str(body)
+    }
+    try {
+        std.sys.Net.send(fd, out.view_of())?
+    } catch {
+        _ => ()
+    }
+}
+
+fn serve_file(fd: std.os.Fd, path: str, content_type: str, head_only: bool) needs { std.sys.Fs, std.sys.Net } {
+    let body = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        _ => ""
+    }
+    if body.is_empty() {
+        send_http(fd, "404 Not Found", "application/json; charset=utf-8", "{\"error\":\"asset not found\"}", head_only)
+    } else {
+        send_http(fd, "200 OK", content_type, body, head_only)
+    }
+}
+
+fn handle_client(fd: std.os.Fd, mut cache: TelemetryCache, cfg: Config) needs { std.sys.Net, std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let buf = std.bytes.Bytes.with_capacity(4096)
+    let n = try {
+        std.sys.Net.recv_upto(fd, mut buf, 8192)?
+    } catch {
+        _ => 0
+    }
+    if n == 0 {
+        return
+    }
+    let req = try {
+        buf.to_str()?
+    } catch {
+        _ => ""
+    }
+    if req.is_empty() {
+        send_http(fd, "400 Bad Request", "text/plain", "Bad Request", false)
+        return
+    }
+    let lines = req.lines()
+    if lines.is_empty() {
+        return
+    }
+    let parts = lines[0].split(" ")
+    if parts.len() < 2 {
+        send_http(fd, "400 Bad Request", "text/plain", "Bad Request", false)
+        return
+    }
+    let method = parts[0]
+    let target = parts[1]
+    if method != "GET" && method != "HEAD" {
+        send_http(fd, "405 Method Not Allowed", "application/json; charset=utf-8", "{\"error\":\"read-only console: only GET/HEAD allowed\"}", false)
+        return
+    }
+    let head_only = method == "HEAD"
+    cache.requests = cache.requests + 1
+
+    let force = target.contains("refresh=1")
+    let path = target.split("?").get_cloned(0) ?? target
+
+    if path == "/" || path == "/index.html" {
+        serve_file(fd, "${cfg.web_dir}/index.html", "text/html; charset=utf-8", head_only)
+    } else if path == "/assets/tokens.css" {
+        serve_file(fd, "${cfg.web_dir}/tokens.css", "text/css; charset=utf-8", head_only)
+    } else if path == "/assets/app.css" {
+        serve_file(fd, "${cfg.web_dir}/app.css", "text/css; charset=utf-8", head_only)
+    } else if path == "/assets/app.js" {
+        serve_file(fd, "${cfg.web_dir}/app.js", "application/javascript; charset=utf-8", head_only)
+    } else if path.starts_with("/api/") && cfg.demo_mode {
+        serve_file(fd, "${cfg.web_dir}/demo-overview.json", "application/json; charset=utf-8", head_only)
+    } else if path == "/api/runtime" {
+        send_http(fd, "200 OK", "application/json; charset=utf-8", runtime_json(cache, cfg), head_only)
+    } else if path == "/api/overview" {
+        ensure_fresh(mut cache, cfg, force)
+        send_http(fd, "200 OK", "application/json; charset=utf-8", overview_json(cache, cfg), head_only)
+    } else if path == "/api/sites" {
+        ensure_fresh(mut cache, cfg, force)
+        let rt = runtime_json(cache, cfg)
+        let body = "{\"sites\":${cache.sites_json},\"hosts\":${cache.hosts_json},\"runtime\":${rt}}"
+        send_http(fd, "200 OK", "application/json; charset=utf-8", body, head_only)
+    } else if path == "/api/devices" {
+        ensure_fresh(mut cache, cfg, force)
+        let rt = runtime_json(cache, cfg)
+        let body = "{\"devices\":${cache.devices_json},\"runtime\":${rt}}"
+        send_http(fd, "200 OK", "application/json; charset=utf-8", body, head_only)
+    } else if path == "/api/protect" {
+        ensure_fresh(mut cache, cfg, force)
+        send_http(fd, "200 OK", "application/json; charset=utf-8", protect_json(cache, cfg), head_only)
+    } else if path == "/api/access" {
+        ensure_fresh(mut cache, cfg, force)
+        send_http(fd, "200 OK", "application/json; charset=utf-8", access_json(cache, cfg), head_only)
+    } else {
+        send_http(fd, "404 Not Found", "application/json; charset=utf-8", "{\"error\":\"not found\"}", head_only)
+    }
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        std.sys.Process.ignore_sigpipe()
+        let cfg = load_config()
+        let pid = std.sys.Process.pid()
+        let self_path = std.sys.Process.self_path() ?? ""
+        let bin_size: u64 = if !self_path.is_empty() {
+            try {
+                let st = std.sys.Fs.stat(self_path)?
+                st.len
+            } catch {
+                _ => 0
+            }
+        } else {
+            0
+        }
+
+        let cache = empty_cache(bin_size, pid, cfg)
+        std.sys.Stdio.write_out("UniFi Command Console (Blood ${BLOOD_VERSION}) warming telemetry cache...\n")?
+        poll_all(mut cache, cfg)
+        std.sys.Stdio.write_out("Cache warm in ${cache.poll_ms} ms. Listening on http://127.0.0.1:${cfg.port}\n")?
+
+        let addr = std.sys.SocketAddr.localhost(cfg.port)
+        let opts = std.sys.ListenOptions { reuse_addr: true, backlog: 128 }
+        let listener = std.sys.Net.listen(addr, opts)?
+        defer std.sys.Net.close_quiet(move listener)
+
+        let running = true
+        while running {
+            let accepted: Option<std.os.Fd> = try {
+                Option.Some(std.sys.Net.accept(listener)?)
+            } catch {
+                _ => Option.None
+            }
+            match accepted {
+                Option.Some(client) => {
+                    handle_client(client, mut cache, cfg)
+                    std.sys.Net.close_quiet(move client)
+                }
+                Option.None => ()
+            }
+        }
+    }
+}

@@ -1,0 +1,19 @@
+{
+  "port": 8787,
+  "webDir": "./web",
+  "cacheTtlSec": 60,
+  "consoleTitle": "UNIFI COMMAND",
+  "siteManager": {
+    "apiKeyEnv": "UNIFI_SM_API_KEY",
+    "baseUrl": "https://api.ui.com/v1"
+  },
+  "protect": {
+    "baseUrlEnv": "UNIFI_PROTECT_BASE_URL",
+    "apiKeyEnv": "UNIFI_PROTECT_API_KEY",
+    "apiKeyFileEnv": "UNIFI_PROTECT_API_KEY_FILE"
+  },
+  "access": {
+    "baseUrlEnv": "UNIFI_ACCESS_BASE_URL",
+    "apiTokenEnv": "UNIFI_ACCESS_API_TOKEN"
+  }
+}

@@ -1,0 +1,14 @@
+.env
+.env.local
+config.json
+_probe/
+_blood_*.json
+_blood_readme.md
+unifi-console-bin
+unifi-console-bin*
+screenshots/
+*.log
+server.log
+.*-backup/
+.polish-backup/
+.hifi-backup/

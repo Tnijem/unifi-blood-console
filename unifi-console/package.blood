@@ -1,0 +1,5 @@
+Package {
+    name: "unifi_console"
+    version: "0.1.0"
+    entry: "unifi_console.main"
+}

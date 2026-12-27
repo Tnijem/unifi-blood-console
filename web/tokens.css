@@ -1,0 +1,128 @@
+/* UniFi Command Console — Design Tokens */
+:root {
+  /* Petrol-Slate Surfaces */
+  --bg-canvas:        #0C171B;
+  --bg-topbar:        #0F1C21;
+  --bg-surface:       #132126;
+  --bg-elevated:      #182930;
+  --bg-inset:         #0E1A1E;
+  --bg-backdrop:      rgba(6, 12, 15, 0.74);
+
+  /* Hairline Borders */
+  --border-hairline:  #23373E;
+  --border-subtle:    #1B2D33;
+  --border-strong:    #37555F;
+  --border-focus:     #38BDF8;
+
+  /* Typography Ink (WCAG 2.2 AA verified) */
+  --text-primary:     #EEF5F7;
+  --text-secondary:   #9BB2BC;
+  --text-muted:       #7F9CA6;
+  --text-inverse:     #081215;
+
+  /* UniFi Telemetry Semantic Accents */
+  --accent-cyan:      #38BDF8;
+  --accent-blue-fill: #0284C7;
+  --accent-blue-hov:  #0369A1;
+  --accent-cyan-tint: rgba(56, 189, 248, 0.12);
+
+  --status-ok:        #34D399;
+  --status-ok-bar:    #10B981;
+  --status-ok-tint:   rgba(16, 185, 129, 0.14);
+
+  --status-warn:      #FBBF24;
+  --status-warn-bar:  #F59E0B;
+  --status-warn-tint: rgba(245, 158, 11, 0.14);
+
+  --status-crit:      #F87171;
+  --status-crit-bar:  #EF4444;
+  --status-crit-tint: rgba(239, 68, 68, 0.15);
+
+  --status-idle:      #64748B;
+  --gauge-track:      #1D3138;
+
+  /* Radii & Spacing (8px scale) */
+  --radius-sm:        4px;
+  --radius-md:        8px;
+  --radius-lg:        10px;
+  --radius-pill:      999px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* Fonts */
+  --font-sans: 'Inter', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Elevation */
+  --shadow-modal:   0 24px 64px rgba(0, 0, 0, 0.58), 0 0 0 1px var(--border-strong);
+  --shadow-popover: 0 12px 28px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--border-strong);
+  --focus-ring:     0 0 0 2px var(--bg-canvas), 0 0 0 4px var(--border-focus);
+}
+
+/* ---- HiFi skin tokens (Marantz 2245) ---- */
+[data-skin="hifi"] {
+  /* Cabinet Walnut & Brushed Aluminum Faceplate */
+  --hifi-walnut-dark:    #2E1A0E;
+  --hifi-walnut-mid:     #4B2D19;
+  --hifi-walnut-light:   #6B4226;
+  --hifi-walnut-edge:    #845534;
+
+  --hifi-alu-light:      #DFE3E7;
+  --hifi-alu-mid:        #C9CFD5;
+  --hifi-alu-dark:       #A9B1B9;
+  --hifi-alu-border:     #7A838C;
+  --hifi-alu-ink:        #14191F;
+  --hifi-alu-ink-muted:  #38424D;
+
+  /* Smoked-Black Dial Glass */
+  --bg-canvas:           #18120E;
+  --bg-topbar:           #C9CFD5;
+  --bg-surface:          #0B1218;
+  --bg-elevated:         #101A22;
+  --bg-inset:            #060B0F;
+  --bg-backdrop:         rgba(10, 7, 5, 0.78);
+
+  --border-hairline:     #243542;
+  --border-subtle:       #182630;
+  --border-strong:       #5A6E7D;
+  --border-focus:        #38E0FF;
+
+  --text-primary:        #EAF8FF;
+  --text-secondary:      #9EC7DB;
+  --text-muted:          #73A2B8;
+  --text-inverse:        #051017;
+
+  --accent-cyan:         #33DCFF;
+  --accent-blue-fill:    #0077A8;
+  --accent-blue-hov:     #005F87;
+  --accent-cyan-tint:    rgba(51, 220, 255, 0.14);
+
+  --hifi-vu-glow-top:    #0E5E82;
+  --hifi-vu-glow-mid:    #169CC9;
+  --hifi-vu-glow-bot:    #0B4866;
+  --hifi-vu-ink:         #051017;
+
+  --status-ok:           #3EE6A8;
+  --status-ok-bar:       #1EC98D;
+  --status-ok-tint:      rgba(62, 230, 168, 0.16);
+
+  --status-warn:         #FFBE3B;
+  --status-warn-bar:     #F59E0B;
+  --status-warn-tint:    rgba(255, 190, 59, 0.16);
+
+  --status-crit:         #FF5C5C;
+  --status-crit-bar:     #E53935;
+  --status-crit-tint:    rgba(255, 92, 92, 0.16);
+
+  --status-idle:         #4A5E6D;
+  --gauge-track:         #1C2A33;
+
+  --shadow-modal:        0 26px 70px rgba(0, 0, 0, 0.72), 0 0 0 2px #8E97A0, 0 0 0 5px #3D2313;
+  --shadow-popover:      0 12px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px #5A6E7D;
+}

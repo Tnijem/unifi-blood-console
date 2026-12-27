@@ -1,0 +1,4756 @@
+{
+ "runtime": {
+  "language": "Blood",
+  "version": "0.0.25",
+  "consoleTitle": "UNIFI COMMAND",
+  "port": 8787,
+  "binaryBytes": 535608,
+  "pollMs": 1,
+  "lastPollEpoch": 1798368248,
+  "cacheAgeSec": 0,
+  "requests": 0,
+  "pid": 0,
+  "readOnly": true,
+  "outboundTls": "curl",
+  "siteManagerOk": true,
+  "protectConfigured": true,
+  "protectOk": true,
+  "accessConfigured": false,
+  "accessOk": false,
+  "demoMode": true
+ },
+ "hosts": {
+  "data": [
+   {
+    "id": "DEMOHOST0001",
+    "type": "console",
+    "ipAddress": "203.0.113.10",
+    "owner": true,
+    "reportedState": {
+     "name": "Harbor Point Clinic",
+     "hostname": "UCGULTRA",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UCG Ultra",
+      "shortname": "UCGULTRA"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0002",
+    "type": "console",
+    "ipAddress": "203.0.113.11",
+    "owner": true,
+    "reportedState": {
+     "name": "Maple Street Office",
+     "hostname": "UDR7",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UDR7",
+      "shortname": "UDR7"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0003",
+    "type": "console",
+    "ipAddress": "203.0.113.12",
+    "owner": true,
+    "reportedState": {
+     "name": "Lakeside Library",
+     "hostname": "UCGULTRA",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UCG Ultra",
+      "shortname": "UCGULTRA"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0004",
+    "type": "console",
+    "ipAddress": "203.0.113.13",
+    "owner": true,
+    "reportedState": {
+     "name": "Cedar Ridge School",
+     "hostname": "UX",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UX",
+      "shortname": "UX"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0005",
+    "type": "console",
+    "ipAddress": "203.0.113.14",
+    "owner": true,
+    "reportedState": {
+     "name": "Northgate Warehouse",
+     "hostname": "UX",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UX",
+      "shortname": "UX"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0006",
+    "type": "console",
+    "ipAddress": "203.0.113.15",
+    "owner": true,
+    "reportedState": {
+     "name": "Summit View Dental",
+     "hostname": "UDR7",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UDR7",
+      "shortname": "UDR7"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0007",
+    "type": "console",
+    "ipAddress": "203.0.113.16",
+    "owner": true,
+    "reportedState": {
+     "name": "Riverbend Cafe",
+     "hostname": "UX",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UX",
+      "shortname": "UX"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0008",
+    "type": "console",
+    "ipAddress": "203.0.113.17",
+    "owner": true,
+    "reportedState": {
+     "name": "Oak Hollow Farm",
+     "hostname": "UDR7",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UDR7",
+      "shortname": "UDR7"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0009",
+    "type": "console",
+    "ipAddress": "203.0.113.18",
+    "owner": true,
+    "reportedState": {
+     "name": "Pinecrest Studio",
+     "hostname": "UCGMAX",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi Cloud Gateway Max",
+      "shortname": "UCGMAX"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0010",
+    "type": "console",
+    "ipAddress": "203.0.113.19",
+    "owner": true,
+    "reportedState": {
+     "name": "Westfield Gym",
+     "hostname": "UXMAX",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UXMAX",
+      "shortname": "UXMAX"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0011",
+    "type": "console",
+    "ipAddress": "203.0.113.20",
+    "owner": true,
+    "reportedState": {
+     "name": "Bluebird Bakery",
+     "hostname": "UDMPRO",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UDM Pro",
+      "shortname": "UDMPRO"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0012",
+    "type": "console",
+    "ipAddress": "203.0.113.21",
+    "owner": true,
+    "reportedState": {
+     "name": "Stonebridge Inn",
+     "hostname": "UXMAX",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UXMAX",
+      "shortname": "UXMAX"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0013",
+    "type": "console",
+    "ipAddress": "203.0.113.22",
+    "owner": true,
+    "reportedState": {
+     "name": "Fairview Pharmacy",
+     "hostname": "UX",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UX",
+      "shortname": "UX"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0014",
+    "type": "console",
+    "ipAddress": "203.0.113.23",
+    "owner": true,
+    "reportedState": {
+     "name": "Hilltop Community Center",
+     "hostname": "UDR7",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UDR7",
+      "shortname": "UDR7"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0015",
+    "type": "console",
+    "ipAddress": "203.0.113.24",
+    "owner": true,
+    "reportedState": {
+     "name": "Demo Home Lab",
+     "hostname": "UDR7",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UDR7",
+      "shortname": "UDR7"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0016",
+    "type": "console",
+    "ipAddress": "203.0.113.25",
+    "owner": true,
+    "reportedState": {
+     "name": "Silver Lake Marina",
+     "hostname": "UDR7",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UDR7",
+      "shortname": "UDR7"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0017",
+    "type": "console",
+    "ipAddress": "203.0.113.26",
+    "owner": true,
+    "reportedState": {
+     "name": "Redwood Coworking",
+     "hostname": "UCGMAX",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi Cloud Gateway Max",
+      "shortname": "UCGMAX"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0018",
+    "type": "console",
+    "ipAddress": "203.0.113.27",
+    "owner": true,
+    "reportedState": {
+     "name": "Juniper Vet Clinic",
+     "hostname": "UXMAX",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UXMAX",
+      "shortname": "UXMAX"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0019",
+    "type": "console",
+    "ipAddress": "203.0.113.28",
+    "owner": true,
+    "reportedState": {
+     "name": "Copper Kettle Bistro",
+     "hostname": "UDMPRO",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UDM Pro",
+      "shortname": "UDMPRO"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0020",
+    "type": "console",
+    "ipAddress": "203.0.113.29",
+    "owner": true,
+    "reportedState": {
+     "name": "Willow Park HOA",
+     "hostname": "UXMAX",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UXMAX",
+      "shortname": "UXMAX"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0021",
+    "type": "console",
+    "ipAddress": "203.0.113.30",
+    "owner": true,
+    "reportedState": {
+     "name": "Granite Peak Lodge",
+     "hostname": "UDMPRO",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UDM Pro",
+      "shortname": "UDMPRO"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "DEMOHOST0022",
+    "type": "console",
+    "ipAddress": "203.0.113.31",
+    "owner": true,
+    "reportedState": {
+     "name": "Meadowlark Daycare",
+     "hostname": "UDR7",
+     "version": "5.0.12",
+     "hardware": {
+      "name": "UniFi UDR7",
+      "shortname": "UDR7"
+     },
+     "controllers": [
+      {
+       "name": "network",
+       "isInstalled": true
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "sites": {
+  "data": [
+   {
+    "siteId": "demosite1",
+    "hostId": "DEMOHOST0001",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 10,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 2,
+      "wifiClient": 31,
+      "wiredClient": 12
+     },
+     "ispInfo": {
+      "name": "Example Fiber"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.10",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Example Fiber"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite2",
+    "hostId": "DEMOHOST0002",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 4,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 40,
+      "wiredClient": 16
+     },
+     "ispInfo": {
+      "name": "Demo Cable Co."
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.11",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Demo Cable Co."
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite3",
+    "hostId": "DEMOHOST0003",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 6,
+      "offlineDevice": 2,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 20,
+      "wiredClient": 8
+     },
+     "ispInfo": {
+      "name": "Demo Cable Co."
+     },
+     "percentages": {
+      "wanUptime": 99.1
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.12",
+       "wanUptime": 99.1,
+       "ispInfo": {
+        "name": "Demo Cable Co."
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite4",
+    "hostId": "DEMOHOST0004",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 11,
+      "offlineDevice": 1,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 27,
+      "wiredClient": 11
+     },
+     "ispInfo": {
+      "name": "Example Fiber"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.13",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Example Fiber"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite5",
+    "hostId": "DEMOHOST0005",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 5,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 9,
+      "wiredClient": 3
+     },
+     "ispInfo": {
+      "name": "Sample Broadband"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.14",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Sample Broadband"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite6",
+    "hostId": "DEMOHOST0006",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 8,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 1,
+      "wifiClient": 27,
+      "wiredClient": 11
+     },
+     "ispInfo": {
+      "name": "Sample Broadband"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.15",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Sample Broadband"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite7",
+    "hostId": "DEMOHOST0007",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 9,
+      "offlineDevice": 1,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 36,
+      "wiredClient": 15
+     },
+     "ispInfo": {
+      "name": "Demo Cable Co."
+     },
+     "percentages": {
+      "wanUptime": 98.7
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.16",
+       "wanUptime": 98.7,
+       "ispInfo": {
+        "name": "Demo Cable Co."
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite8",
+    "hostId": "DEMOHOST0008",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 11,
+      "offlineDevice": 1,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 17,
+      "wiredClient": 6
+     },
+     "ispInfo": {
+      "name": "Sample Broadband"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.17",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Sample Broadband"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite9",
+    "hostId": "DEMOHOST0009",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 9,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 14,
+      "wiredClient": 6
+     },
+     "ispInfo": {
+      "name": "Sample Broadband"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.18",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Sample Broadband"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite10",
+    "hostId": "DEMOHOST0010",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 5,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 10,
+      "wiredClient": 4
+     },
+     "ispInfo": {
+      "name": "Example Fiber"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.19",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Example Fiber"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite11",
+    "hostId": "DEMOHOST0011",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 12,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 1,
+      "wifiClient": 12,
+      "wiredClient": 5
+     },
+     "ispInfo": {
+      "name": "Example Fiber"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.20",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Example Fiber"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite12",
+    "hostId": "DEMOHOST0012",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 7,
+      "offlineDevice": 1,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 31,
+      "wiredClient": 12
+     },
+     "ispInfo": {
+      "name": "Demo Cable Co."
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.21",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Demo Cable Co."
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite13",
+    "hostId": "DEMOHOST0013",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 12,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 37,
+      "wiredClient": 15
+     },
+     "ispInfo": {
+      "name": "Example Fiber"
+     },
+     "percentages": {
+      "wanUptime": 98.6
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.22",
+       "wanUptime": 98.6,
+       "ispInfo": {
+        "name": "Example Fiber"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite14",
+    "hostId": "DEMOHOST0014",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 8,
+      "offlineDevice": 1,
+      "pendingUpdateDevice": 2,
+      "wifiClient": 18,
+      "wiredClient": 7
+     },
+     "ispInfo": {
+      "name": "Placeholder Telecom"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.23",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Placeholder Telecom"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite15",
+    "hostId": "DEMOHOST0015",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 12,
+      "offlineDevice": 1,
+      "pendingUpdateDevice": 1,
+      "wifiClient": 21,
+      "wiredClient": 9
+     },
+     "ispInfo": {
+      "name": "Example Fiber"
+     },
+     "percentages": {
+      "wanUptime": 98.4
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.24",
+       "wanUptime": 98.4,
+       "ispInfo": {
+        "name": "Example Fiber"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite16",
+    "hostId": "DEMOHOST0016",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 6,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 37,
+      "wiredClient": 15
+     },
+     "ispInfo": {
+      "name": "Demo Cable Co."
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.25",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Demo Cable Co."
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite17",
+    "hostId": "DEMOHOST0017",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 11,
+      "offlineDevice": 4,
+      "pendingUpdateDevice": 1,
+      "wifiClient": 11,
+      "wiredClient": 4
+     },
+     "ispInfo": {
+      "name": "Example Fiber"
+     },
+     "percentages": {
+      "wanUptime": 99.7
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.26",
+       "wanUptime": 99.7,
+       "ispInfo": {
+        "name": "Example Fiber"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite18",
+    "hostId": "DEMOHOST0018",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 5,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 22,
+      "wiredClient": 9
+     },
+     "ispInfo": {
+      "name": "Placeholder Telecom"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.27",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Placeholder Telecom"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite19",
+    "hostId": "DEMOHOST0019",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 5,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 39,
+      "wiredClient": 16
+     },
+     "ispInfo": {
+      "name": "Example Fiber"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.28",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Example Fiber"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite20",
+    "hostId": "DEMOHOST0020",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 8,
+      "offlineDevice": 2,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 7,
+      "wiredClient": 2
+     },
+     "ispInfo": {
+      "name": "Example Fiber"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.29",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Example Fiber"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite21",
+    "hostId": "DEMOHOST0021",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 11,
+      "offlineDevice": 1,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 7,
+      "wiredClient": 3
+     },
+     "ispInfo": {
+      "name": "Example Fiber"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.30",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Example Fiber"
+       }
+      }
+     }
+    }
+   },
+   {
+    "siteId": "demosite22",
+    "hostId": "DEMOHOST0022",
+    "meta": {
+     "desc": "Default",
+     "name": "default",
+     "timezone": "America/New_York"
+    },
+    "statistics": {
+     "counts": {
+      "totalDevice": 9,
+      "offlineDevice": 0,
+      "pendingUpdateDevice": 0,
+      "wifiClient": 38,
+      "wiredClient": 16
+     },
+     "ispInfo": {
+      "name": "Sample Broadband"
+     },
+     "percentages": {
+      "wanUptime": 100
+     },
+     "wans": {
+      "WAN": {
+       "externalIp": "203.0.113.31",
+       "wanUptime": 100,
+       "ispInfo": {
+        "name": "Sample Broadband"
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ "devices": {
+  "data": [
+   {
+    "hostId": "DEMOHOST0001",
+    "hostName": "Harbor Point Clinic",
+    "devices": [
+     {
+      "id": "00005E005301",
+      "mac": "00005E005301",
+      "name": "Harbor Point Clinic",
+      "model": "UCG Ultra",
+      "shortname": "UCGULTRA",
+      "ip": "192.168.10.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-23T22:38:39Z",
+      "adoptionTime": "2026-09-20T14:47:15Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005302",
+      "mac": "00005E005302",
+      "name": "AP 1",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.10.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-08T16:37:35Z",
+      "adoptionTime": "2026-08-30T14:38:43Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005303",
+      "mac": "00005E005303",
+      "name": "Switch 2",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.10.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.31",
+      "firmwareStatus": "updateAvailable",
+      "updateAvailable": "6.7.35",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-15T15:06:48Z",
+      "adoptionTime": "2026-08-01T14:48:35Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005304",
+      "mac": "00005E005304",
+      "name": "Switch 3",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.10.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-27T22:25:31Z",
+      "adoptionTime": "2026-08-04T14:17:38Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005305",
+      "mac": "00005E005305",
+      "name": "Switch 4",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.10.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-26T15:43:39Z",
+      "adoptionTime": "2026-03-23T14:32:03Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005306",
+      "mac": "00005E005306",
+      "name": "AP 5",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.10.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-20T18:55:01Z",
+      "adoptionTime": "2026-08-11T14:35:08Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005307",
+      "mac": "00005E005307",
+      "name": "AP 6",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.10.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.31",
+      "firmwareStatus": "updateAvailable",
+      "updateAvailable": "6.7.35",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-11T20:43:20Z",
+      "adoptionTime": "2026-05-05T14:00:52Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005308",
+      "mac": "00005E005308",
+      "name": "AP 7",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.10.9",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-14T00:29:39Z",
+      "adoptionTime": "2026-02-20T14:12:27Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005309",
+      "mac": "00005E005309",
+      "name": "AP 8",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.10.10",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-11T10:04:24Z",
+      "adoptionTime": "2026-02-10T14:43:19Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00530A",
+      "mac": "00005E00530A",
+      "name": "Switch 9",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.10.11",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-23T21:48:58Z",
+      "adoptionTime": "2026-01-18T14:45:08Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0002",
+    "hostName": "Maple Street Office",
+    "devices": [
+     {
+      "id": "00005E00530B",
+      "mac": "00005E00530B",
+      "name": "Maple Street Office",
+      "model": "UDR7",
+      "shortname": "UDR7",
+      "ip": "192.168.11.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-09T05:42:05Z",
+      "adoptionTime": "2026-04-01T14:18:48Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00530C",
+      "mac": "00005E00530C",
+      "name": "Switch 1",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.11.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T09:41:08Z",
+      "adoptionTime": "2026-09-07T14:39:35Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00530D",
+      "mac": "00005E00530D",
+      "name": "AP 2",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.11.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-21T03:39:26Z",
+      "adoptionTime": "2026-02-25T14:46:57Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00530E",
+      "mac": "00005E00530E",
+      "name": "Switch 3",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.11.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-26T21:06:36Z",
+      "adoptionTime": "2026-03-17T14:09:18Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0003",
+    "hostName": "Lakeside Library",
+    "devices": [
+     {
+      "id": "00005E00530F",
+      "mac": "00005E00530F",
+      "name": "Lakeside Library",
+      "model": "UCG Ultra",
+      "shortname": "UCGULTRA",
+      "ip": "192.168.12.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-19T10:16:19Z",
+      "adoptionTime": "2026-07-09T14:40:47Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005310",
+      "mac": "00005E005310",
+      "name": "AP 1",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.12.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-20T06:49:38Z",
+      "adoptionTime": "2026-08-10T14:39:14Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005311",
+      "mac": "00005E005311",
+      "name": "AP 2",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.12.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T04:11:32Z",
+      "adoptionTime": "2026-03-05T14:20:10Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005312",
+      "mac": "00005E005312",
+      "name": "AP 3",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.12.5",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-08-12T14:41:10Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005313",
+      "mac": "00005E005313",
+      "name": "AP 4",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.12.6",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-05-27T14:25:54Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005314",
+      "mac": "00005E005314",
+      "name": "AP 5",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.12.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-27T10:17:21Z",
+      "adoptionTime": "2026-09-08T14:59:54Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0004",
+    "hostName": "Cedar Ridge School",
+    "devices": [
+     {
+      "id": "00005E005315",
+      "mac": "00005E005315",
+      "name": "Cedar Ridge School",
+      "model": "UX",
+      "shortname": "UX",
+      "ip": "192.168.13.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-20T01:29:11Z",
+      "adoptionTime": "2026-09-23T14:44:48Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005316",
+      "mac": "00005E005316",
+      "name": "AP 1",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.13.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T07:32:29Z",
+      "adoptionTime": "2026-07-21T14:29:49Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005317",
+      "mac": "00005E005317",
+      "name": "Switch 2",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.13.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-15T14:13:49Z",
+      "adoptionTime": "2026-07-27T14:13:35Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005318",
+      "mac": "00005E005318",
+      "name": "AP 3",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.13.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T22:25:59Z",
+      "adoptionTime": "2026-02-02T14:44:55Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005319",
+      "mac": "00005E005319",
+      "name": "AP 4",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.13.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-21T08:48:44Z",
+      "adoptionTime": "2026-07-24T14:22:31Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00531A",
+      "mac": "00005E00531A",
+      "name": "Switch 5",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.13.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T18:50:03Z",
+      "adoptionTime": "2026-09-21T14:49:31Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00531B",
+      "mac": "00005E00531B",
+      "name": "AP 6",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.13.8",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-01-17T14:46:48Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00531C",
+      "mac": "00005E00531C",
+      "name": "AP 7",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.13.9",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-10T03:32:36Z",
+      "adoptionTime": "2026-01-19T14:10:24Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00531D",
+      "mac": "00005E00531D",
+      "name": "Switch 8",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.13.10",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-08T10:17:44Z",
+      "adoptionTime": "2026-05-10T14:02:16Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00531E",
+      "mac": "00005E00531E",
+      "name": "Switch 9",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.13.11",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-19T23:17:20Z",
+      "adoptionTime": "2026-08-13T14:23:03Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00531F",
+      "mac": "00005E00531F",
+      "name": "AP 10",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.13.12",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-20T00:51:28Z",
+      "adoptionTime": "2026-02-14T14:05:40Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0005",
+    "hostName": "Northgate Warehouse",
+    "devices": [
+     {
+      "id": "00005E005320",
+      "mac": "00005E005320",
+      "name": "Northgate Warehouse",
+      "model": "UX",
+      "shortname": "UX",
+      "ip": "192.168.14.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-26T18:54:36Z",
+      "adoptionTime": "2026-08-07T14:45:10Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005321",
+      "mac": "00005E005321",
+      "name": "Switch 1",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.14.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-12T12:40:22Z",
+      "adoptionTime": "2026-05-08T14:59:04Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005322",
+      "mac": "00005E005322",
+      "name": "AP 2",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.14.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-19T13:28:53Z",
+      "adoptionTime": "2026-08-08T14:09:35Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005323",
+      "mac": "00005E005323",
+      "name": "AP 3",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.14.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-18T09:27:05Z",
+      "adoptionTime": "2026-05-11T14:22:25Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005324",
+      "mac": "00005E005324",
+      "name": "AP 4",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.14.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-13T19:45:51Z",
+      "adoptionTime": "2026-10-01T14:07:09Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0006",
+    "hostName": "Summit View Dental",
+    "devices": [
+     {
+      "id": "00005E005325",
+      "mac": "00005E005325",
+      "name": "Summit View Dental",
+      "model": "UDR7",
+      "shortname": "UDR7",
+      "ip": "192.168.15.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-21T17:37:12Z",
+      "adoptionTime": "2026-08-10T14:18:10Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005326",
+      "mac": "00005E005326",
+      "name": "AP 1",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.15.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-20T05:31:29Z",
+      "adoptionTime": "2026-09-16T14:25:53Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005327",
+      "mac": "00005E005327",
+      "name": "AP 2",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.15.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-16T15:00:53Z",
+      "adoptionTime": "2026-09-19T14:45:49Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005328",
+      "mac": "00005E005328",
+      "name": "AP 3",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.15.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.31",
+      "firmwareStatus": "updateAvailable",
+      "updateAvailable": "6.7.35",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-16T16:15:49Z",
+      "adoptionTime": "2026-08-22T14:55:58Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005329",
+      "mac": "00005E005329",
+      "name": "Switch 4",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.15.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-24T17:32:12Z",
+      "adoptionTime": "2026-04-14T14:34:22Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00532A",
+      "mac": "00005E00532A",
+      "name": "AP 5",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.15.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-09T11:15:26Z",
+      "adoptionTime": "2026-09-16T14:47:52Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00532B",
+      "mac": "00005E00532B",
+      "name": "AP 6",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.15.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-08T05:43:31Z",
+      "adoptionTime": "2026-01-19T14:10:27Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00532C",
+      "mac": "00005E00532C",
+      "name": "AP 7",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.15.9",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-21T01:17:50Z",
+      "adoptionTime": "2026-08-16T14:02:01Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0007",
+    "hostName": "Riverbend Cafe",
+    "devices": [
+     {
+      "id": "00005E00532D",
+      "mac": "00005E00532D",
+      "name": "Riverbend Cafe",
+      "model": "UX",
+      "shortname": "UX",
+      "ip": "192.168.16.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-25T23:55:50Z",
+      "adoptionTime": "2026-04-01T14:16:12Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00532E",
+      "mac": "00005E00532E",
+      "name": "AP 1",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.16.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-12T19:44:31Z",
+      "adoptionTime": "2026-06-16T14:45:44Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00532F",
+      "mac": "00005E00532F",
+      "name": "AP 2",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.16.4",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-01-25T14:31:55Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005330",
+      "mac": "00005E005330",
+      "name": "Switch 3",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.16.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-08T20:08:26Z",
+      "adoptionTime": "2026-06-26T14:23:52Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005331",
+      "mac": "00005E005331",
+      "name": "Switch 4",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.16.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-26T20:26:45Z",
+      "adoptionTime": "2026-02-08T14:19:45Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005332",
+      "mac": "00005E005332",
+      "name": "AP 5",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.16.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-17T22:26:39Z",
+      "adoptionTime": "2026-01-30T14:39:13Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005333",
+      "mac": "00005E005333",
+      "name": "AP 6",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.16.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-26T23:20:49Z",
+      "adoptionTime": "2026-01-31T14:53:12Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005334",
+      "mac": "00005E005334",
+      "name": "Switch 7",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.16.9",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-15T12:11:51Z",
+      "adoptionTime": "2026-03-18T14:00:30Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005335",
+      "mac": "00005E005335",
+      "name": "AP 8",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.16.10",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-08T18:30:09Z",
+      "adoptionTime": "2026-06-09T14:20:06Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0008",
+    "hostName": "Oak Hollow Farm",
+    "devices": [
+     {
+      "id": "00005E005336",
+      "mac": "00005E005336",
+      "name": "Oak Hollow Farm",
+      "model": "UDR7",
+      "shortname": "UDR7",
+      "ip": "192.168.17.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-15T19:01:41Z",
+      "adoptionTime": "2026-01-02T14:23:01Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005337",
+      "mac": "00005E005337",
+      "name": "AP 1",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.17.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-13T07:28:29Z",
+      "adoptionTime": "2026-08-19T14:31:35Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005338",
+      "mac": "00005E005338",
+      "name": "Switch 2",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.17.4",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-05-20T14:08:01Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005339",
+      "mac": "00005E005339",
+      "name": "AP 3",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.17.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-17T08:08:20Z",
+      "adoptionTime": "2026-05-13T14:15:56Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00533A",
+      "mac": "00005E00533A",
+      "name": "AP 4",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.17.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T07:12:45Z",
+      "adoptionTime": "2026-03-02T14:12:05Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00533B",
+      "mac": "00005E00533B",
+      "name": "AP 5",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.17.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-21T21:20:43Z",
+      "adoptionTime": "2026-03-21T14:28:04Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00533C",
+      "mac": "00005E00533C",
+      "name": "AP 6",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.17.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-14T00:16:18Z",
+      "adoptionTime": "2026-02-28T14:00:20Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00533D",
+      "mac": "00005E00533D",
+      "name": "Switch 7",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.17.9",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-26T13:28:27Z",
+      "adoptionTime": "2026-03-20T14:52:22Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00533E",
+      "mac": "00005E00533E",
+      "name": "AP 8",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.17.10",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-13T16:12:39Z",
+      "adoptionTime": "2026-09-22T14:09:04Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00533F",
+      "mac": "00005E00533F",
+      "name": "AP 9",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.17.11",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T07:22:03Z",
+      "adoptionTime": "2026-10-11T14:13:00Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005340",
+      "mac": "00005E005340",
+      "name": "Switch 10",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.17.12",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T09:18:03Z",
+      "adoptionTime": "2026-04-11T14:30:52Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0009",
+    "hostName": "Pinecrest Studio",
+    "devices": [
+     {
+      "id": "00005E005341",
+      "mac": "00005E005341",
+      "name": "Pinecrest Studio",
+      "model": "Cloud Gateway Max",
+      "shortname": "UCGMAX",
+      "ip": "192.168.18.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-23T10:31:28Z",
+      "adoptionTime": "2026-01-07T14:49:10Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005342",
+      "mac": "00005E005342",
+      "name": "Switch 1",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.18.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-20T18:36:06Z",
+      "adoptionTime": "2026-02-06T14:29:11Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005343",
+      "mac": "00005E005343",
+      "name": "AP 2",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.18.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-15T21:14:09Z",
+      "adoptionTime": "2026-05-28T14:50:20Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005344",
+      "mac": "00005E005344",
+      "name": "AP 3",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.18.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-10T22:09:14Z",
+      "adoptionTime": "2026-08-08T14:58:12Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005345",
+      "mac": "00005E005345",
+      "name": "Switch 4",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.18.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-11T15:39:09Z",
+      "adoptionTime": "2026-10-13T14:47:57Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005346",
+      "mac": "00005E005346",
+      "name": "AP 5",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.18.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-26T20:32:48Z",
+      "adoptionTime": "2026-09-15T14:41:49Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005347",
+      "mac": "00005E005347",
+      "name": "AP 6",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.18.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-18T05:36:14Z",
+      "adoptionTime": "2026-09-27T14:55:15Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005348",
+      "mac": "00005E005348",
+      "name": "AP 7",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.18.9",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-10T05:35:40Z",
+      "adoptionTime": "2026-09-27T14:45:03Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005349",
+      "mac": "00005E005349",
+      "name": "Switch 8",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.18.10",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-15T07:14:01Z",
+      "adoptionTime": "2026-07-17T14:59:24Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0010",
+    "hostName": "Westfield Gym",
+    "devices": [
+     {
+      "id": "00005E00534A",
+      "mac": "00005E00534A",
+      "name": "Westfield Gym",
+      "model": "UXMAX",
+      "shortname": "UXMAX",
+      "ip": "192.168.19.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-17T02:33:51Z",
+      "adoptionTime": "2026-03-01T14:38:59Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00534B",
+      "mac": "00005E00534B",
+      "name": "AP 1",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.19.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-25T21:44:03Z",
+      "adoptionTime": "2026-03-04T14:55:36Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00534C",
+      "mac": "00005E00534C",
+      "name": "AP 2",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.19.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-27T08:40:01Z",
+      "adoptionTime": "2026-03-02T14:45:52Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00534D",
+      "mac": "00005E00534D",
+      "name": "Switch 3",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.19.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-21T22:54:15Z",
+      "adoptionTime": "2026-06-11T14:36:08Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00534E",
+      "mac": "00005E00534E",
+      "name": "AP 4",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.19.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-20T17:22:15Z",
+      "adoptionTime": "2026-04-05T14:53:25Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0011",
+    "hostName": "Bluebird Bakery",
+    "devices": [
+     {
+      "id": "00005E00534F",
+      "mac": "00005E00534F",
+      "name": "Bluebird Bakery",
+      "model": "UDM Pro",
+      "shortname": "UDMPRO",
+      "ip": "192.168.20.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-15T19:34:58Z",
+      "adoptionTime": "2026-01-25T14:05:44Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005350",
+      "mac": "00005E005350",
+      "name": "AP 1",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.20.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-20T12:22:55Z",
+      "adoptionTime": "2026-06-07T14:34:48Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005351",
+      "mac": "00005E005351",
+      "name": "Switch 2",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.20.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-18T09:21:21Z",
+      "adoptionTime": "2026-04-02T14:25:21Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005352",
+      "mac": "00005E005352",
+      "name": "AP 3",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.20.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-11T06:16:15Z",
+      "adoptionTime": "2026-09-29T14:51:59Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005353",
+      "mac": "00005E005353",
+      "name": "AP 4",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.20.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-24T14:31:40Z",
+      "adoptionTime": "2026-05-27T14:52:21Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005354",
+      "mac": "00005E005354",
+      "name": "Switch 5",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.20.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-27T04:45:29Z",
+      "adoptionTime": "2026-06-18T14:47:40Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005355",
+      "mac": "00005E005355",
+      "name": "AP 6",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.20.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-09T07:24:37Z",
+      "adoptionTime": "2026-05-07T14:05:48Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005356",
+      "mac": "00005E005356",
+      "name": "AP 7",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.20.9",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-21T06:35:54Z",
+      "adoptionTime": "2026-05-31T14:42:53Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005357",
+      "mac": "00005E005357",
+      "name": "AP 8",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.20.10",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-25T12:17:25Z",
+      "adoptionTime": "2026-05-06T14:45:41Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005358",
+      "mac": "00005E005358",
+      "name": "Switch 9",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.20.11",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-26T01:03:25Z",
+      "adoptionTime": "2026-09-25T14:36:58Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005359",
+      "mac": "00005E005359",
+      "name": "Switch 10",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.20.12",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.31",
+      "firmwareStatus": "updateAvailable",
+      "updateAvailable": "6.7.35",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-27T04:31:42Z",
+      "adoptionTime": "2026-05-17T14:38:12Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00535A",
+      "mac": "00005E00535A",
+      "name": "AP 11",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.20.13",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-19T09:03:26Z",
+      "adoptionTime": "2026-04-02T14:58:38Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0012",
+    "hostName": "Stonebridge Inn",
+    "devices": [
+     {
+      "id": "00005E00535B",
+      "mac": "00005E00535B",
+      "name": "Stonebridge Inn",
+      "model": "UXMAX",
+      "shortname": "UXMAX",
+      "ip": "192.168.21.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-17T11:11:02Z",
+      "adoptionTime": "2026-10-12T14:18:06Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00535C",
+      "mac": "00005E00535C",
+      "name": "AP 1",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.21.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-08T09:28:57Z",
+      "adoptionTime": "2026-03-21T14:34:57Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00535D",
+      "mac": "00005E00535D",
+      "name": "Switch 2",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.21.4",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-03-02T14:06:54Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00535E",
+      "mac": "00005E00535E",
+      "name": "Switch 3",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.21.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-27T20:16:09Z",
+      "adoptionTime": "2026-04-01T14:57:18Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00535F",
+      "mac": "00005E00535F",
+      "name": "Switch 4",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.21.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-11T01:22:23Z",
+      "adoptionTime": "2026-10-19T14:22:04Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005360",
+      "mac": "00005E005360",
+      "name": "AP 5",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.21.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-12T13:31:44Z",
+      "adoptionTime": "2026-05-31T14:40:41Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005361",
+      "mac": "00005E005361",
+      "name": "AP 6",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.21.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-19T02:53:54Z",
+      "adoptionTime": "2026-04-29T14:12:36Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0013",
+    "hostName": "Fairview Pharmacy",
+    "devices": [
+     {
+      "id": "00005E005362",
+      "mac": "00005E005362",
+      "name": "Fairview Pharmacy",
+      "model": "UX",
+      "shortname": "UX",
+      "ip": "192.168.22.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-12T13:45:50Z",
+      "adoptionTime": "2026-09-15T14:01:17Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005363",
+      "mac": "00005E005363",
+      "name": "AP 1",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.22.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-14T08:19:34Z",
+      "adoptionTime": "2026-06-22T14:23:43Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005364",
+      "mac": "00005E005364",
+      "name": "Switch 2",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.22.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-18T12:52:42Z",
+      "adoptionTime": "2026-03-18T14:00:39Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005365",
+      "mac": "00005E005365",
+      "name": "Switch 3",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.22.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-12T11:31:52Z",
+      "adoptionTime": "2026-02-21T14:47:56Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005366",
+      "mac": "00005E005366",
+      "name": "AP 4",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.22.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-27T16:37:13Z",
+      "adoptionTime": "2026-03-04T14:32:54Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005367",
+      "mac": "00005E005367",
+      "name": "Switch 5",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.22.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-20T05:37:45Z",
+      "adoptionTime": "2026-10-28T14:46:55Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005368",
+      "mac": "00005E005368",
+      "name": "AP 6",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.22.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-10T15:25:01Z",
+      "adoptionTime": "2026-05-19T14:30:24Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005369",
+      "mac": "00005E005369",
+      "name": "Switch 7",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.22.9",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-11T00:31:30Z",
+      "adoptionTime": "2026-04-18T14:14:46Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00536A",
+      "mac": "00005E00536A",
+      "name": "AP 8",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.22.10",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-16T04:57:10Z",
+      "adoptionTime": "2026-08-03T14:55:15Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00536B",
+      "mac": "00005E00536B",
+      "name": "Switch 9",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.22.11",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-26T16:50:44Z",
+      "adoptionTime": "2026-03-06T14:32:07Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00536C",
+      "mac": "00005E00536C",
+      "name": "Switch 10",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.22.12",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-14T03:32:22Z",
+      "adoptionTime": "2026-02-16T14:50:09Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00536D",
+      "mac": "00005E00536D",
+      "name": "AP 11",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.22.13",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-24T06:01:49Z",
+      "adoptionTime": "2026-01-30T14:30:31Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0014",
+    "hostName": "Hilltop Community Center",
+    "devices": [
+     {
+      "id": "00005E00536E",
+      "mac": "00005E00536E",
+      "name": "Hilltop Community Center",
+      "model": "UDR7",
+      "shortname": "UDR7",
+      "ip": "192.168.23.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-17T06:58:49Z",
+      "adoptionTime": "2026-10-20T14:36:03Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00536F",
+      "mac": "00005E00536F",
+      "name": "AP 1",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.23.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-13T17:50:38Z",
+      "adoptionTime": "2026-09-21T14:48:12Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005370",
+      "mac": "00005E005370",
+      "name": "Switch 2",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.23.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.31",
+      "firmwareStatus": "updateAvailable",
+      "updateAvailable": "6.7.35",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-16T23:16:56Z",
+      "adoptionTime": "2026-08-18T14:50:22Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005371",
+      "mac": "00005E005371",
+      "name": "Switch 3",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.23.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-27T09:02:14Z",
+      "adoptionTime": "2026-03-19T14:34:02Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005372",
+      "mac": "00005E005372",
+      "name": "AP 4",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.23.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.31",
+      "firmwareStatus": "updateAvailable",
+      "updateAvailable": "6.7.35",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-16T02:31:28Z",
+      "adoptionTime": "2026-05-06T14:26:55Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005373",
+      "mac": "00005E005373",
+      "name": "AP 5",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.23.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-14T11:46:04Z",
+      "adoptionTime": "2026-01-27T14:35:21Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005374",
+      "mac": "00005E005374",
+      "name": "AP 6",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.23.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-14T21:18:51Z",
+      "adoptionTime": "2026-09-02T14:21:10Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005375",
+      "mac": "00005E005375",
+      "name": "Switch 7",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.23.9",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-07-20T14:22:22Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0015",
+    "hostName": "Demo Home Lab",
+    "devices": [
+     {
+      "id": "00005E005376",
+      "mac": "00005E005376",
+      "name": "Demo Home Lab",
+      "model": "UDR7",
+      "shortname": "UDR7",
+      "ip": "192.168.24.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-25T23:32:46Z",
+      "adoptionTime": "2026-03-30T14:04:47Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005377",
+      "mac": "00005E005377",
+      "name": "Front Door Camera",
+      "model": "G5 Bullet",
+      "shortname": "PROTECT",
+      "ip": "192.168.24.3",
+      "productLine": "protect",
+      "status": "online",
+      "version": "6.7.31",
+      "firmwareStatus": "updateAvailable",
+      "updateAvailable": "6.7.35",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-21T13:21:35Z",
+      "adoptionTime": "2026-04-28T14:03:46Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005378",
+      "mac": "00005E005378",
+      "name": "Driveway Camera",
+      "model": "G5 Bullet",
+      "shortname": "PROTECT",
+      "ip": "192.168.24.4",
+      "productLine": "protect",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-24T16:09:10Z",
+      "adoptionTime": "2026-08-29T14:52:14Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005379",
+      "mac": "00005E005379",
+      "name": "Garage Camera",
+      "model": "G5 Bullet",
+      "shortname": "PROTECT",
+      "ip": "192.168.24.5",
+      "productLine": "protect",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-14T04:52:54Z",
+      "adoptionTime": "2026-05-21T14:59:11Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00537A",
+      "mac": "00005E00537A",
+      "name": "Demo Siren",
+      "model": "Protect Device",
+      "shortname": "PROTECT",
+      "ip": "192.168.24.6",
+      "productLine": "protect",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-11T14:28:16Z",
+      "adoptionTime": "2026-05-17T14:16:43Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00537B",
+      "mac": "00005E00537B",
+      "name": "Demo Alarm Keypad",
+      "model": "Protect Device",
+      "shortname": "PROTECT",
+      "ip": "192.168.24.7",
+      "productLine": "protect",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-25T10:27:12Z",
+      "adoptionTime": "2026-08-03T14:48:57Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00537C",
+      "mac": "00005E00537C",
+      "name": "Demo SuperLink Gateway",
+      "model": "Protect Device",
+      "shortname": "PROTECT",
+      "ip": "192.168.24.8",
+      "productLine": "protect",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-24T06:15:06Z",
+      "adoptionTime": "2026-09-07T14:18:12Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00537D",
+      "mac": "00005E00537D",
+      "name": "Demo Access Hub",
+      "model": "Access Hub",
+      "shortname": "ACCESS",
+      "ip": "192.168.24.9",
+      "productLine": "access",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-04-11T14:55:43Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00537E",
+      "mac": "00005E00537E",
+      "name": "Demo Reader",
+      "model": "G3 Reader",
+      "shortname": "ACCESS",
+      "ip": "192.168.24.10",
+      "productLine": "access",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-11T01:19:11Z",
+      "adoptionTime": "2026-10-10T14:09:25Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00537F",
+      "mac": "00005E00537F",
+      "name": "AP 9",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.24.11",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-25T02:07:50Z",
+      "adoptionTime": "2026-01-09T14:23:05Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005380",
+      "mac": "00005E005380",
+      "name": "Switch 10",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.24.12",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-25T22:50:37Z",
+      "adoptionTime": "2026-06-19T14:25:27Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005381",
+      "mac": "00005E005381",
+      "name": "Switch 11",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.24.13",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-11T09:42:05Z",
+      "adoptionTime": "2026-05-20T14:44:51Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0016",
+    "hostName": "Silver Lake Marina",
+    "devices": [
+     {
+      "id": "00005E005382",
+      "mac": "00005E005382",
+      "name": "Silver Lake Marina",
+      "model": "UDR7",
+      "shortname": "UDR7",
+      "ip": "192.168.25.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-17T16:21:10Z",
+      "adoptionTime": "2026-02-10T14:26:42Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005383",
+      "mac": "00005E005383",
+      "name": "AP 1",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.25.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-19T11:37:10Z",
+      "adoptionTime": "2026-09-13T14:55:21Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005384",
+      "mac": "00005E005384",
+      "name": "Switch 2",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.25.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-27T10:58:01Z",
+      "adoptionTime": "2026-09-23T14:51:39Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005385",
+      "mac": "00005E005385",
+      "name": "Switch 3",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.25.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-25T13:53:15Z",
+      "adoptionTime": "2026-08-29T14:30:10Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005386",
+      "mac": "00005E005386",
+      "name": "AP 4",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.25.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-15T19:17:57Z",
+      "adoptionTime": "2026-05-21T14:35:15Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005387",
+      "mac": "00005E005387",
+      "name": "Switch 5",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.25.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-12T16:31:04Z",
+      "adoptionTime": "2026-06-14T14:31:39Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0017",
+    "hostName": "Redwood Coworking",
+    "devices": [
+     {
+      "id": "00005E005388",
+      "mac": "00005E005388",
+      "name": "Redwood Coworking",
+      "model": "Cloud Gateway Max",
+      "shortname": "UCGMAX",
+      "ip": "192.168.26.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-21T09:51:38Z",
+      "adoptionTime": "2026-02-27T14:30:38Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005389",
+      "mac": "00005E005389",
+      "name": "AP 1",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.26.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-25T16:58:33Z",
+      "adoptionTime": "2026-04-19T14:12:38Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00538A",
+      "mac": "00005E00538A",
+      "name": "AP 2",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.26.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-16T11:37:40Z",
+      "adoptionTime": "2026-05-10T14:14:08Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00538B",
+      "mac": "00005E00538B",
+      "name": "Switch 3",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.26.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-17T14:36:24Z",
+      "adoptionTime": "2026-06-03T14:11:26Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00538C",
+      "mac": "00005E00538C",
+      "name": "AP 4",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.26.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-16T15:00:05Z",
+      "adoptionTime": "2026-01-08T14:10:24Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00538D",
+      "mac": "00005E00538D",
+      "name": "AP 5",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.26.7",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-10-22T14:25:16Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00538E",
+      "mac": "00005E00538E",
+      "name": "AP 6",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.26.8",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-05-06T14:25:56Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00538F",
+      "mac": "00005E00538F",
+      "name": "AP 7",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.26.9",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-06-19T14:15:26Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005390",
+      "mac": "00005E005390",
+      "name": "AP 8",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.26.10",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-03-22T14:00:37Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005391",
+      "mac": "00005E005391",
+      "name": "Switch 9",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.26.11",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-17T07:28:05Z",
+      "adoptionTime": "2026-03-19T14:03:43Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005392",
+      "mac": "00005E005392",
+      "name": "AP 10",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.26.12",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.31",
+      "firmwareStatus": "updateAvailable",
+      "updateAvailable": "6.7.35",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-17T12:28:51Z",
+      "adoptionTime": "2026-10-19T14:31:22Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0018",
+    "hostName": "Juniper Vet Clinic",
+    "devices": [
+     {
+      "id": "00005E005393",
+      "mac": "00005E005393",
+      "name": "Juniper Vet Clinic",
+      "model": "UXMAX",
+      "shortname": "UXMAX",
+      "ip": "192.168.27.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-26T09:41:49Z",
+      "adoptionTime": "2026-09-30T14:34:48Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005394",
+      "mac": "00005E005394",
+      "name": "Switch 1",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.27.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-08T05:23:56Z",
+      "adoptionTime": "2026-03-23T14:52:54Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005395",
+      "mac": "00005E005395",
+      "name": "AP 2",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.27.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T20:22:28Z",
+      "adoptionTime": "2026-09-03T14:59:31Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005396",
+      "mac": "00005E005396",
+      "name": "Switch 3",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.27.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-14T04:39:40Z",
+      "adoptionTime": "2026-05-29T14:46:36Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005397",
+      "mac": "00005E005397",
+      "name": "AP 4",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.27.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-16T01:09:53Z",
+      "adoptionTime": "2026-02-16T14:20:09Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0019",
+    "hostName": "Copper Kettle Bistro",
+    "devices": [
+     {
+      "id": "00005E005398",
+      "mac": "00005E005398",
+      "name": "Copper Kettle Bistro",
+      "model": "UDM Pro",
+      "shortname": "UDMPRO",
+      "ip": "192.168.28.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-26T23:27:55Z",
+      "adoptionTime": "2026-07-08T14:11:07Z",
+      "note": ""
+     },
+     {
+      "id": "00005E005399",
+      "mac": "00005E005399",
+      "name": "Switch 1",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.28.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-17T12:18:11Z",
+      "adoptionTime": "2026-07-18T14:45:35Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00539A",
+      "mac": "00005E00539A",
+      "name": "AP 2",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.28.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-12T12:54:33Z",
+      "adoptionTime": "2026-01-18T14:32:01Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00539B",
+      "mac": "00005E00539B",
+      "name": "AP 3",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.28.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-18T17:35:58Z",
+      "adoptionTime": "2026-03-20T14:24:58Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00539C",
+      "mac": "00005E00539C",
+      "name": "AP 4",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.28.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-13T07:45:56Z",
+      "adoptionTime": "2026-06-08T14:47:19Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0020",
+    "hostName": "Willow Park HOA",
+    "devices": [
+     {
+      "id": "00005E00539D",
+      "mac": "00005E00539D",
+      "name": "Willow Park HOA",
+      "model": "UXMAX",
+      "shortname": "UXMAX",
+      "ip": "192.168.29.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-22T04:12:11Z",
+      "adoptionTime": "2026-06-10T14:15:17Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00539E",
+      "mac": "00005E00539E",
+      "name": "Switch 1",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.29.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-16T11:05:06Z",
+      "adoptionTime": "2026-04-09T14:33:43Z",
+      "note": ""
+     },
+     {
+      "id": "00005E00539F",
+      "mac": "00005E00539F",
+      "name": "AP 2",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.29.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-27T21:51:47Z",
+      "adoptionTime": "2026-08-18T14:07:56Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053A0",
+      "mac": "00005E0053A0",
+      "name": "Switch 3",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.29.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-12T22:13:14Z",
+      "adoptionTime": "2026-03-15T14:02:50Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053A1",
+      "mac": "00005E0053A1",
+      "name": "AP 4",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.29.6",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-03-10T14:26:56Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053A2",
+      "mac": "00005E0053A2",
+      "name": "AP 5",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.29.7",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-02-15T14:02:07Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053A3",
+      "mac": "00005E0053A3",
+      "name": "AP 6",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.29.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T21:02:16Z",
+      "adoptionTime": "2026-09-01T14:52:07Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053A4",
+      "mac": "00005E0053A4",
+      "name": "AP 7",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.29.9",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-26T21:03:51Z",
+      "adoptionTime": "2026-07-22T14:03:00Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0021",
+    "hostName": "Granite Peak Lodge",
+    "devices": [
+     {
+      "id": "00005E0053A5",
+      "mac": "00005E0053A5",
+      "name": "Granite Peak Lodge",
+      "model": "UDM Pro",
+      "shortname": "UDMPRO",
+      "ip": "192.168.30.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-24T05:43:16Z",
+      "adoptionTime": "2026-06-29T14:13:15Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053A6",
+      "mac": "00005E0053A6",
+      "name": "Switch 1",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.30.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-24T06:59:35Z",
+      "adoptionTime": "2026-09-07T14:40:32Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053A7",
+      "mac": "00005E0053A7",
+      "name": "Switch 2",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.30.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-15T18:11:57Z",
+      "adoptionTime": "2026-03-06T14:30:05Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053A8",
+      "mac": "00005E0053A8",
+      "name": "AP 3",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.30.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-25T07:19:30Z",
+      "adoptionTime": "2026-02-28T14:54:13Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053A9",
+      "mac": "00005E0053A9",
+      "name": "Switch 4",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.30.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T17:42:13Z",
+      "adoptionTime": "2026-02-14T14:53:17Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053AA",
+      "mac": "00005E0053AA",
+      "name": "Switch 5",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.30.7",
+      "productLine": "network",
+      "status": "offline",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": null,
+      "adoptionTime": "2026-09-09T14:32:34Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053AB",
+      "mac": "00005E0053AB",
+      "name": "Switch 6",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.30.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-10T04:30:53Z",
+      "adoptionTime": "2026-05-23T14:11:49Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053AC",
+      "mac": "00005E0053AC",
+      "name": "AP 7",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.30.9",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-21T03:43:20Z",
+      "adoptionTime": "2026-10-10T14:36:35Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053AD",
+      "mac": "00005E0053AD",
+      "name": "Switch 8",
+      "model": "USW Lite 8 PoE",
+      "shortname": "USL8LP",
+      "ip": "192.168.30.10",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-15T20:20:14Z",
+      "adoptionTime": "2026-03-07T14:07:35Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053AE",
+      "mac": "00005E0053AE",
+      "name": "AP 9",
+      "model": "AC Mesh",
+      "shortname": "UAMESH",
+      "ip": "192.168.30.11",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-16T03:28:48Z",
+      "adoptionTime": "2026-09-06T14:09:56Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053AF",
+      "mac": "00005E0053AF",
+      "name": "AP 10",
+      "model": "U6+",
+      "shortname": "UAPL6",
+      "ip": "192.168.30.12",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-20T03:23:03Z",
+      "adoptionTime": "2026-01-21T14:36:00Z",
+      "note": ""
+     }
+    ]
+   },
+   {
+    "hostId": "DEMOHOST0022",
+    "hostName": "Meadowlark Daycare",
+    "devices": [
+     {
+      "id": "00005E0053B0",
+      "mac": "00005E0053B0",
+      "name": "Meadowlark Daycare",
+      "model": "UDR7",
+      "shortname": "UDR7",
+      "ip": "192.168.31.1",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": true,
+      "isManaged": true,
+      "startupTime": "2026-12-20T11:28:02Z",
+      "adoptionTime": "2026-07-20T14:49:23Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053B1",
+      "mac": "00005E0053B1",
+      "name": "AP 1",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.31.3",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T03:23:31Z",
+      "adoptionTime": "2026-03-26T14:11:57Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053B2",
+      "mac": "00005E0053B2",
+      "name": "Switch 2",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.31.4",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-20T20:43:52Z",
+      "adoptionTime": "2026-03-05T14:50:39Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053B3",
+      "mac": "00005E0053B3",
+      "name": "AP 3",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.31.5",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-22T00:36:19Z",
+      "adoptionTime": "2026-08-13T14:44:49Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053B4",
+      "mac": "00005E0053B4",
+      "name": "Switch 4",
+      "model": "USW Pro Max 24",
+      "shortname": "USPM24",
+      "ip": "192.168.31.6",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-20T13:36:34Z",
+      "adoptionTime": "2026-04-28T14:10:56Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053B5",
+      "mac": "00005E0053B5",
+      "name": "Switch 5",
+      "model": "USW Flex",
+      "shortname": "USWFLEX",
+      "ip": "192.168.31.7",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-10T23:11:04Z",
+      "adoptionTime": "2026-07-18T14:36:26Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053B6",
+      "mac": "00005E0053B6",
+      "name": "AP 6",
+      "model": "U7 Pro",
+      "shortname": "U7PRO",
+      "ip": "192.168.31.8",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-23T21:51:48Z",
+      "adoptionTime": "2026-03-28T14:04:21Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053B7",
+      "mac": "00005E0053B7",
+      "name": "AP 7",
+      "model": "AC IW",
+      "shortname": "UAIW",
+      "ip": "192.168.31.9",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-23T18:27:18Z",
+      "adoptionTime": "2026-01-31T14:07:56Z",
+      "note": ""
+     },
+     {
+      "id": "00005E0053B8",
+      "mac": "00005E0053B8",
+      "name": "AP 8",
+      "model": "U7 Lite",
+      "shortname": "U7LT",
+      "ip": "192.168.31.10",
+      "productLine": "network",
+      "status": "online",
+      "version": "6.7.35",
+      "firmwareStatus": "upToDate",
+      "updateAvailable": "",
+      "isConsole": false,
+      "isManaged": true,
+      "startupTime": "2026-12-24T10:19:02Z",
+      "adoptionTime": "2026-06-23T14:24:04Z",
+      "note": ""
+     }
+    ]
+   }
+  ]
+ },
+ "protect": {
+  "configured": true,
+  "meta": {
+   "applicationVersion": "7.4.0"
+  },
+  "cameras": [
+   {
+    "id": "democamFront Door Camera",
+    "modelKey": "camera",
+    "state": "CONNECTED",
+    "name": "Front Door Camera",
+    "type": "G4 Doorbell Pro",
+    "mac": "00005E0053B9",
+    "isMicEnabled": true
+   },
+   {
+    "id": "democamDriveway Camera",
+    "modelKey": "camera",
+    "state": "CONNECTED",
+    "name": "Driveway Camera",
+    "type": "G5 Bullet",
+    "mac": "00005E0053BA",
+    "isMicEnabled": true
+   },
+   {
+    "id": "democamGarage Camera",
+    "modelKey": "camera",
+    "state": "DISCONNECTED",
+    "name": "Garage Camera",
+    "type": "G5 Turret",
+    "mac": "00005E0053BB",
+    "isMicEnabled": true
+   }
+  ],
+  "sensors": [
+   {
+    "id": "demosensor1",
+    "modelKey": "sensor",
+    "state": "CONNECTED",
+    "name": "Garage Door Sensor",
+    "type": "Protect Sensor",
+    "mac": "00005E0053BC",
+    "isOpened": false,
+    "batteryStatus": {
+     "percentage": 91,
+     "isLow": false
+    },
+    "stats": {
+     "temperature": {
+      "value": 21.4
+     }
+    }
+   }
+  ],
+  "sirens": [
+   {
+    "id": "demosiren1",
+    "modelKey": "siren",
+    "state": "CONNECTED",
+    "name": "Demo Siren",
+    "type": "Siren",
+    "mac": "00005E0053BD",
+    "sirenStatus": {
+     "isActive": false
+    }
+   }
+  ],
+  "chimes": [
+   {
+    "id": "demochime1",
+    "modelKey": "chime",
+    "state": "CONNECTED",
+    "name": "Demo WiFi Chime",
+    "type": "Chime",
+    "mac": "00005E0053BE"
+   }
+  ],
+  "nvrs": {
+   "id": "demonvr1",
+   "modelKey": "nvr",
+   "name": "Demo Home Lab",
+   "type": "UDR7",
+   "mac": "00005E0053BF"
+  }
+ },
+ "access": {
+  "connectorStatus": "lan_required",
+  "doors": [],
+  "note": "Demo data: Access hubs and readers shown from the synthetic Site Manager feed."
+ }
+}
