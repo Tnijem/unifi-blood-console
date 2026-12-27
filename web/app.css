@@ -813,7 +813,8 @@ table.data-table.compact tbody td { height: 30px; font-size: 12px; }
 
 .modal-panel {
   width: min(1140px, 95vw);
-  max-height: 86vh;
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   background: var(--bg-elevated);
@@ -873,7 +874,7 @@ table.data-table.compact tbody td { height: 30px; font-size: 12px; }
 }
 
 .modal-body {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   display: flex;
   overflow: hidden;
@@ -960,7 +961,10 @@ table.data-table.compact tbody td { height: 30px; font-size: 12px; }
 @media (max-width: 820px) {
   .pa-grid    { grid-template-columns: 1fr; }
   .modal-body { flex-direction: column; }
-  .modal-detail { width: 100%; border-left: none; border-top: 1px solid var(--border-hairline); max-height: 40%; }
+  /* Stacked layout: the object list keeps most of the height and always stays visible/tappable;
+     the detail pane sits below it, capped, and scrolls on its own. */
+  .modal-table-wrap { flex: 1 1 55%; min-height: 180px; overflow: auto; }
+  .modal-detail { width: 100%; flex: 0 0 auto; min-height: 0; border-left: none; border-top: 1px solid var(--border-hairline); max-height: min(150px, 24vh); max-height: min(150px, 24dvh); overflow: auto; -webkit-overflow-scrolling: touch; }
 }
 
 @media (max-width: 640px) {
@@ -971,9 +975,18 @@ table.data-table.compact tbody td { height: 30px; font-size: 12px; }
   .gauge-svg-wrap, .gauge-svg { width: 84px; height: 84px; }
   .gauge-val { font-size: 17px; }
   .site-grid { grid-template-columns: 1fr; }
-  .modal-backdrop { padding: 8px; }
-  .modal-panel { width: 100%; max-height: 92vh; }
+  .modal-backdrop {
+    padding: 8px;
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .modal-panel {
+    width: 100%;
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
   .modal-head, .modal-toolbar, .modal-foot { padding: 10px 12px; }
+  .modal-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
   .input { width: 100%; }
 }
 
