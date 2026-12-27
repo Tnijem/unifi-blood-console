@@ -4,7 +4,7 @@ A fast, **100% read-only** UniFi telemetry console written in [Blood](https://gi
 
 ## Features
 - **Single native Blood binary** (~480 KB stripped ELF) serving HTTP/1.1, in-memory TTL telemetry caching, and strict GET/HEAD-only enforcement (HTTP 405 on any write method).
-- **Two skins**: the default **UniFi** petrol-slate skin and an alternate **HiFi** Marantz 2245 skin with backlit analog VU meters, switchable from the top bar.
+- **Two skins**: the **UniFi** petrol-slate skin and the default **HiFi** Marantz 2245 skin with backlit analog VU meters, switchable from the top bar.
 - **Click-anywhere drill-down modals**: click any 240° SVG radial gauge, site KPI cell, 24-segment WAN uptime bar, or Protect/Access panel to inspect the live underlying objects in a searchable, sortable, resizable table with row detail inspection.
 - **Multi-feed live telemetry**:
   - **UniFi Site Manager** (`/v1/hosts`, `/v1/sites`, `/v1/devices`)
@@ -38,11 +38,11 @@ set -a && source .env && set +a
 
 Open **http://127.0.0.1:8787** in your browser.
 
-**UniFi skin (default)**
+**UniFi skin (petrol-slate)**
 
 ![UniFi skin overview rendered from sanitized demo data](docs/preview-overview.png)
 
-**HiFi skin (1970s Marantz 2245 stereo receiver)**
+**HiFi skin (1970s Marantz 2245 stereo receiver, default)**
 
 ![HiFi skin overview rendered from sanitized demo data](docs/preview-hifi.png)
 
@@ -55,7 +55,7 @@ The console ships with two skins, switched with the **UniFi | HiFi** toggle in t
 - **UniFi** — the dark petrol-slate precision instrument UI with 240° radial gauges.
 - **HiFi** — a 1970s Marantz 2245 receiver look: oiled walnut cabinet trim, a brushed silver-aluminum faceplate with engraved dark ink, machined aluminum push-buttons, smoked-black dial glass cards, and glowing ice-blue backlit analog VU meters whose needles swing to each metric. Clicking a VU meter opens the same drill-down modal as the radial gauges.
 
-The choice is saved in `localStorage` under `unifi_console_skin` and applied before first paint. Link directly to a skin with `?skin=hifi` or `?skin=unifi` (the query overrides the saved choice for that view).
+The choice is saved in `localStorage` under `unifi_console_skin` and applied before first paint. The default skin is **HiFi** when nothing is saved. Link directly to a skin with `?skin=hifi` or `?skin=unifi` (the query overrides the saved choice for that view).
 
 ### Demo mode (no API keys, sanitized data)
 ```bash

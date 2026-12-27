@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-skin="unifi">
+<html lang="en" data-skin="hifi">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,7 +8,7 @@
   <script>
     /* Apply saved / linked skin before first paint (no flash, no layout shift). ?skin= overrides localStorage. */
     (function () {
-      var skin = 'unifi';
+      var skin = 'hifi';
       try {
         var q = new URLSearchParams(location.search).get('skin');
         if (q === 'hifi' || q === 'unifi') skin = q;
@@ -64,8 +64,8 @@
         <span id="updated-text">Loading…</span>
       </span>
       <div class="skin-switch" id="skin-switch" role="group" aria-label="Console skin">
-        <button type="button" data-skin-choice="unifi" aria-pressed="true">UniFi</button>
-        <button type="button" data-skin-choice="hifi" aria-pressed="false">HiFi</button>
+        <button type="button" data-skin-choice="unifi" aria-pressed="false">UniFi</button>
+        <button type="button" data-skin-choice="hifi" aria-pressed="true">HiFi</button>
       </div>
       <button type="button" class="btn" id="refresh-btn">Refresh</button>
     </div>
