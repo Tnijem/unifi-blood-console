@@ -1469,3 +1469,39 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   .skin-switch button { padding: 0 8px; font-size: 11px; }
   .topbar-right { flex-wrap: wrap; }
 }
+
+/* ---- UniFi cloud deep links (Open in UniFi) ---- */
+.cloud-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent-cyan);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 2px;
+}
+.cloud-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.cloud-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.cloud-links { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
+.cloud-link-top { align-self: center; }
+.detail-cloud-links {
+  display: flex;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* HiFi: engraved dark ink on the aluminum top faceplate */
+[data-skin="hifi"] .topbar .cloud-link { color: #0B3D55; font-weight: 600; }
+[data-skin="hifi"] .topbar .cloud-link:focus-visible { box-shadow: 0 0 0 2px #E2E6EA, 0 0 0 4px #0B5F80; }
+[data-skin="hifi"] .cloud-link { color: #33DCFF; }
+
+@media (max-width: 640px) {
+  .cloud-link-top { order: -1; }
+  #protect-cloud-links { width: 100%; }
+}
+
+.pa-cloud-links { display: flex; justify-content: flex-start; margin-top: -4px; }

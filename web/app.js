@@ -267,6 +267,52 @@
     return 'warn';
   }
 
+  const UNIFI_CLOUD = 'https://unifi.ui.com';
+
+  function isDemoMode() {
+    const rt = (state.raw && state.raw.runtime) || {};
+    return rt.demoMode === true;
+  }
+
+  // Which UniFi apps a host runs, from Site Manager host controllers (installed apps).
+  // Self-hosted Network servers (type network-server) run Network only.
+  function cloudAppsForHost(host, isSite) {
+    if (!host) return isSite ? ['network'] : [];
+    if (host.hostType === 'network-server') return ['network'];
+    const inst = host.installedApps || host.apps || [];
+    const out = ['network', 'protect', 'access'].filter((a) => inst.includes(a));
+    if (isSite && !out.includes('network')) out.unshift('network');
+    return out;
+  }
+
+  function cloudPathSeg(v) {
+    return encodeURIComponent(String(v)).replace(/%3A/gi, ':');
+  }
+
+  // Verified unifi.ui.com routes:
+  //   consoles:        /consoles/<hostId>/network/<siteSlug>/dashboard, /consoles/<hostId>/protect/dashboard, /consoles/<hostId>/access
+  //   network servers: /network-servers/<hostId>/network/<siteSlug>/dashboard
+  // Demo mode always links to the Site Manager root so no host/console IDs are exposed.
+  function cloudUrl(app, hostId, hostType, siteSlug) {
+    if (isDemoMode() || !hostId) return UNIFI_CLOUD;
+    const id = cloudPathSeg(hostId);
+    if (hostType === 'network-server') {
+      return app === 'network'
+        ? UNIFI_CLOUD + '/network-servers/' + id + '/network/' + cloudPathSeg(siteSlug || 'default') + '/dashboard'
+        : UNIFI_CLOUD;
+    }
+    if (app === 'network') return UNIFI_CLOUD + '/consoles/' + id + '/network/' + cloudPathSeg(siteSlug || 'default') + '/dashboard';
+    if (app === 'protect') return UNIFI_CLOUD + '/consoles/' + id + '/protect/dashboard';
+    if (app === 'access') return UNIFI_CLOUD + '/consoles/' + id + '/access';
+    return UNIFI_CLOUD;
+  }
+
+  function cloudLinkHtml(href, label, extraClass, title) {
+    return '<a class="cloud-link' + (extraClass ? ' ' + extraClass : '') + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer"' +
+      (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(label) + ' <span aria-hidden="true">↗</span>' +
+      '<span class="skip-link"> (opens in a new tab)</span></a>';
+  }
+
   function normalizeData(data) {
     const hosts = (data.hosts && Array.isArray(data.hosts.data)) ? data.hosts.data : [];
     const sitesRaw = (data.sites && Array.isArray(data.sites.data)) ? data.sites.data : [];
@@ -277,13 +323,17 @@
       const rs = h.reportedState || {};
       const hw = rs.hardware || {};
       const apps = (rs.controllers || []).filter((c) => c && c.isInstalled).map((c) => c.name);
+      const installedApps = (rs.controllers || []).filter((c) => c && (c.isInstalled || c.installState === 'installed')).map((c) => c.name);
       hostMap.set(h.id, {
         id: h.id,
         name: (rs.name || h.id || 'Unnamed Host').trim(),
         hardware: hw.shortname || hw.name || rs.hostname || 'UniFi Console',
         ip: h.ipAddress || rs.ip || '—',
         version: rs.version || '—',
-        apps
+        apps,
+        installedApps,
+        hostType: h.type || 'console',
+        mac: String(rs.mac || '').toUpperCase()
       });
     }
 
@@ -382,6 +432,9 @@
         protectCount,
         accessCount,
         apps: host.apps,
+        siteSlug: (meta.name || 'default').trim() || 'default',
+        hostType: host.hostType || 'console',
+        cloudApps: cloudAppsForHost(host, true),
         sev,
         status: statusLabel
       };
@@ -512,9 +565,25 @@
 
     const accessDoors = (data.access && Array.isArray(data.access.doors)) ? data.access.doors : [];
 
+    // Protect Integration feed belongs to the NVR whose MAC matches a Site Manager host.
+    const nvrMac = nvr && nvr.mac ? String(nvr.mac).toUpperCase() : '';
+    let protectHost = null;
+    if (nvrMac) {
+      for (const h of hostMap.values()) {
+        if (h.mac && h.mac === nvrMac) { protectHost = h; break; }
+      }
+    }
+    if (!protectHost && protectSiteName) {
+      for (const h of hostMap.values()) {
+        if (h.name.toLowerCase() === protectSiteName.toLowerCase()) { protectHost = h; break; }
+      }
+    }
+
     state.model = {
       sites,
       devices,
+      hosts: Array.from(hostMap.values()),
+      protectHost,
       protectCameras: protCameras,
       protectSecurity: protSecurity,
       accessHardware,
@@ -825,6 +894,27 @@
     }
   }
 
+  function renderCloudSectionLinks() {
+    const m = state.model;
+    const protEl = $('protect-cloud-link');
+    if (protEl) {
+      const ph = m.protectHost;
+      protEl.innerHTML = cloudLinkHtml(cloudUrl('protect', ph && ph.id, ph && ph.hostType), 'Open Protect in UniFi', '', 'Open ' + (m.protectSiteName || 'Protect') + ' in UniFi Protect');
+    }
+    const accEl = $('access-cloud-links');
+    if (accEl) {
+      const hosts = (m.hosts || []).filter((h) => h.hostType !== 'network-server' && (h.installedApps || []).includes('access'));
+      hosts.sort((a, b) => a.name.localeCompare(b.name));
+      accEl.innerHTML = hosts.map((h) => cloudLinkHtml(
+        cloudUrl('access', h.id, h.hostType),
+        hosts.length > 1 ? 'Access · ' + h.name : 'Open Access in UniFi',
+        '',
+        'Open ' + h.name + ' in UniFi Access'
+      )).join('');
+      if (!hosts.length) accEl.innerHTML = cloudLinkHtml(UNIFI_CLOUD, 'Open Access in UniFi');
+    }
+  }
+
   function renderProtectAndAccess() {
     const m = state.model;
     const sub = $('protect-summary-sub');
@@ -885,6 +975,7 @@
           '<div><h3 class="pa-title">UniFi Access Doors &amp; Hubs</h3><div class="pa-sub">Site Manager Access Hardware</div></div>' +
           statusMeta(m.accessHardware.length && accOnline === m.accessHardware.length ? 'ok' : 'idle', accOnline + '/' + m.accessHardware.length + ' online') +
         '</div>' +
+        '<div class="cloud-links pa-cloud-links" id="access-cloud-links" aria-label="Open UniFi Access consoles"></div>' +
         '<div class="pa-list">' +
           (m.accessHardware.length ? m.accessHardware.slice(0, 5).map((a) => (
             '<button type="button" class="pa-row" data-pa="access">' +
@@ -921,7 +1012,7 @@
     );
     paGrid.querySelectorAll('[data-pa="access"]').forEach((el) =>
       el.addEventListener('click', () => openDevicesModal('UniFi Access Hubs & Readers', 'Fleet Access Hardware', m.accessHardware))
-    );
+    );  renderCloudSectionLinks();
   }
 
   // ---- Shared DataTable Renderer (sortable, resizable, single-line, hover popover) ----
@@ -1212,7 +1303,38 @@
           '<span class="detail-k">' + esc(detailLabel(k)) + '</span>' +
           '<span class="detail-v">' + esc(String((k === 'startupTime' || k === 'adoptionTime') ? fmtDateTimeET(v) : humanizeValue(v))) + '</span>'
         )).join('') +
-      '</div>';
+      '</div>' +
+      cloudLinksForRowHtml(row);
+  }
+
+  // Deep links for the inspected object's site/host: only the apps that host runs.
+  function cloudLinksForRowHtml(row) {
+    const m = state.model;
+    const links = [];
+    const idStr = String(row.id || '');
+    const isProtectRow = /^(cam|siren|sensor|chime|smprot):/.test(idStr);
+    if (isProtectRow) {
+      const ph = m.protectHost;
+      links.push(cloudLinkHtml(cloudUrl('protect', ph && ph.id, ph && ph.hostType), 'Open Protect in UniFi', '', 'Open ' + (m.protectSiteName || 'Protect') + ' in UniFi Protect'));
+    } else if (row.hostId) {
+      const host = (m.hosts || []).find((h) => h.id === row.hostId) || null;
+      const hostSites = m.sites.filter((s) => s.hostId === row.hostId);
+      const isSiteRow = hostSites.some((s) => s.id === row.id);
+      const apps = isSiteRow ? row.cloudApps : cloudAppsForHost(host, hostSites.length > 0);
+      const hostType = (host && host.hostType) || row.hostType || 'console';
+      if (apps.includes('network')) {
+        if (isSiteRow || hostSites.length <= 1) {
+          const slug = isSiteRow ? row.siteSlug : (hostSites[0] && hostSites[0].siteSlug);
+          links.push(cloudLinkHtml(cloudUrl('network', row.hostId, hostType, slug), 'Open Network in UniFi'));
+        } else {
+          hostSites.forEach((s) => links.push(cloudLinkHtml(cloudUrl('network', row.hostId, hostType, s.siteSlug), 'Open Network in UniFi · ' + s.name)));
+        }
+      }
+      if (apps.includes('protect')) links.push(cloudLinkHtml(cloudUrl('protect', row.hostId, hostType), 'Open Protect in UniFi'));
+      if (apps.includes('access')) links.push(cloudLinkHtml(cloudUrl('access', row.hostId, hostType), 'Open Access in UniFi'));
+    }
+    if (!links.length) return '';
+    return '<div class="cloud-links detail-cloud-links" aria-label="Open in UniFi cloud">' + links.join('') + '</div>';
   }
 
   function openDevicesModal(title, context, rows, initialStatus) {
