@@ -6,6 +6,18 @@
   const ARC_C = 2 * Math.PI * ARC_R; // 289.0265
   const ARC_VISIBLE = ARC_C * (240 / 360); // 192.684
 
+  function readStoredFlag(key, fallback) {
+    try {
+      const v = localStorage.getItem(key);
+      if (v === '1' || v === 'true') return true;
+      if (v === '0' || v === 'false') return false;
+    } catch (e) { /* ignore */ }
+    return fallback;
+  }
+  function writeStoredFlag(key, on) {
+    try { localStorage.setItem(key, on ? '1' : '0'); } catch (e) { /* ignore */ }
+  }
+
   const state = {
     raw: null,
     scope: 'all',
@@ -14,6 +26,8 @@
     siteFilter: '',
     siteTableSort: { key: 'name', dir: 'asc' },
     siteColWidths: {},
+    sitesShowAllCards: readStoredFlag('unifi_sites_show_all_cards', false),
+    topoShowAllLabels: readStoredFlag('unifi_topo_show_all_labels', false),
     deviceFilter: 'all',
     deviceSearch: '',
     agentsView: 'list',
@@ -831,7 +845,7 @@
       },
       {
         id: 'firmware',
-        title: 'Firmware Current',
+        title: (typeof window !== 'undefined' && window.innerWidth <= 420) ? 'Firmware' : 'Firmware Current',
         pct: fwPct,
         missing: totalDev === 0,
         color: outdatedDev > 0 ? 'var(--status-warn)' : 'var(--status-ok)',
@@ -869,7 +883,7 @@
       },
       {
         id: 'access',
-        title: 'Access & Sensors',
+        title: (typeof window !== 'undefined' && window.innerWidth <= 420) ? 'Access' : 'Access & Sensors',
         pct: accPct,
         missing: accAndSens.length === 0,
         color: accAndSens.length === 0 ? 'var(--status-idle)' : accOnline === accAndSens.length ? 'var(--status-ok)' : 'var(--status-warn)',
@@ -983,7 +997,20 @@
         : (trafficAvail < list.length
           ? '<p class="section-traffic-note honest-note" id="sites-traffic-note">Traffic series missing for ' + (list.length - trafficAvail) + ' of ' + list.length + ' sites — those cards omit sparklines.</p>'
           : '');
-      container.innerHTML = trafficNote + '<div class="site-grid site-grid-compact">' + list.map((s) => {
+      const problemCount = list.filter((s) => s.sev === 'crit' || s.sev === 'warn').length;
+      const healthyCount = list.length - problemCount;
+      const showAllCards = !!state.sitesShowAllCards;
+      container.classList.toggle('sites-show-all-cards', showAllCards);
+      const densityToggle = healthyCount > 0
+        ? ('<div class="sites-view-toggle" id="sites-density-toggle">' +
+            '<button type="button" class="btn btn-ghost" id="sites-show-all-cards-btn" aria-pressed="' + showAllCards + '">' +
+              (showAllCards ? 'Compact healthy sites' : 'Show all as cards') +
+            '</button>' +
+            '<span class="section-sub">' + problemCount + ' problem · ' + healthyCount + ' healthy' +
+              (showAllCards ? '' : ' (compact)') + '</span>' +
+          '</div>')
+        : '';
+      container.innerHTML = trafficNote + densityToggle + '<div class="site-grid site-grid-compact">' + list.map((s) => {
         const wanText = s.wanUptime !== null ? fmtPct(s.wanUptime) : 'No WAN';
         const tr = siteTrafficFor(s);
         const hasTraffic = tr && tr.available !== false && ((tr.rx && tr.rx.length) || (tr.tx && tr.tx.length) || tr.sent || tr.recv);
@@ -1041,17 +1068,26 @@
           else openDevicesModal(name + ' — Managed Devices', 'Site Manager · ' + name, devs);
         });
       });
-      // Mobile: tap healthy compact rows to expand (problem sites stay open).
+      // Tap/click healthy compact rows to expand in place (problem sites stay open).
       container.querySelectorAll('.site-card-healthy[data-compact-collapsible="1"]').forEach((card) => {
         const head = card.querySelector('.site-card-head');
         if (!head) return;
         head.addEventListener('click', (ev) => {
           if (ev.target.closest('[data-action]')) return;
-          if (window.matchMedia && !window.matchMedia('(max-width: 640px)').matches) return;
+          if (state.sitesShowAllCards) return;
           card.classList.toggle('is-expanded');
         });
       });
+      const densityBtn = $('sites-show-all-cards-btn');
+      if (densityBtn) {
+        densityBtn.addEventListener('click', () => {
+          state.sitesShowAllCards = !state.sitesShowAllCards;
+          writeStoredFlag('unifi_sites_show_all_cards', state.sitesShowAllCards);
+          renderSites();
+        });
+      }
     } else {
+      container.classList.remove('sites-show-all-cards');
       const cols = [
         { key: 'name', label: 'Site', width: 220 },
         { key: 'status', label: 'Status', width: 130, render: (r) => statusMeta(r.sev, r.status) },
@@ -1169,7 +1205,7 @@
           )).join('') : '<div class="empty-state">No UniFi Access devices found</div>') +
         '</div>' +
         (m.accessMeta && m.accessMeta.connectorStatus !== 'connected'
-          ? '<div class="honest-note">' + esc(m.accessMeta.note || 'Live door lock states require direct LAN/Tailscale access to controller port 12445.') + '</div>'
+          ? '<div class="honest-note honest-note-slim">' + esc(friendlyFeedNote(m.accessMeta.note, 'access')) + '</div>'
           : '') +
         '<button type="button" class="pa-foot-btn" data-pa="access"><span>Inspect all Access hubs &amp; readers (' + m.accessHardware.length + ')</span><span aria-hidden="true">↗</span></button>' +
       '</article>';
@@ -2524,11 +2560,12 @@
   function layoutTopology(nodes) {
     const api = window.UniFiTopology;
     if (!api || !api.layoutTopology) {
-      return { placed: {}, width: 1000, height: 420, mode: 'desktop', boxes: [] };
+      return { placed: {}, width: 1000, height: 420, mode: 'desktop', boxes: [], labeledIds: [], unlabeledIds: [] };
     }
     return api.layoutTopology(nodes, {
       mobile: isMobileTopology(),
-      ensureSites: (state.model && state.model.sites) || []
+      ensureSites: (state.model && state.model.sites) || [],
+      showAllLabels: !!state.topoShowAllLabels
     });
   }
 
@@ -2719,31 +2756,54 @@
         }
       });
     }
+    const unlabeledSet = new Set(Array.isArray(layout.unlabeledIds) ? layout.unlabeledIds : []);
     nodes.forEach((n) => {
       const p = layout.placed[n.id];
       if (!p) return;
       const sev = n.online ? (n.sev || nodeSev(n.raw) || 'ok') : 'crit';
       const hub = n.kind === 'wan' || n.kind === 'internet' || n.id === 'tailnet-hub' || n.id === layout.wanHubId || n.id === layout.tnHubId;
-      const lb = p.labelBox || { x: p.x + 12, y: p.y - 6, w: 80, h: 14, text: n.name };
+      const hideLabel = !state.topoShowAllLabels && (
+        (p.labelBox && p.labelBox.hidden) ||
+        unlabeledSet.has(n.id) ||
+        (p.labelBox == null && !hub && layout.unlabeledIds)
+      );
+      const lb = hideLabel ? null : (p.labelBox || { x: p.x + 12, y: p.y - 6, w: 80, h: 14, text: n.name });
       const r = hub ? 14 : (n.kind === 'gateway' ? 7 : 10);
       // Left-side labels hug the disk with end-anchor; right/top/bottom stay start-anchored.
       const leftSide = p.labelSide === 'left';
       const anchor = leftSide ? 'end' : 'start';
-      const tx = leftSide ? (lb.x + lb.w) : lb.x;
+      const tx = lb ? (leftSide ? (lb.x + lb.w) : lb.x) : p.x;
+      const labelTexts = lb
+        ? ('<text class="topology-node-label" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 11).toFixed(1) + '">' + esc(lb.text || n.name) + '</text>' +
+            (hub ? '' : '<text class="topology-node-kind" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 23).toFixed(1) + '">' + esc(n.kind) + '</text>'))
+        : '';
       parts.push(
-        '<g class="topology-node' + (hub ? ' topology-hub' : '') + (n.online ? ' ' + sev : ' offline crit') + '" data-node-id="' + esc(n.id) + '">' +
+        '<g class="topology-node' + (hub ? ' topology-hub' : '') + (hideLabel ? ' topology-unlabeled' : '') + (n.online ? ' ' + sev : ' offline crit') + '" data-node-id="' + esc(n.id) + '">' +
+          '<title>' + esc(n.name) + '</title>' +
           '<circle class="topology-node-disk" tabindex="0" role="button" focusable="true" data-node-id="' + esc(n.id) + '" ' +
             'aria-label="' + esc(n.name + ', ' + n.kind + ', ' + (n.online ? 'online' : 'offline')) + '" ' +
             'cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" />' +
-          '<text class="topology-node-label" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 11).toFixed(1) + '">' + esc(lb.text || n.name) + '</text>' +
-          (hub ? '' : '<text class="topology-node-kind" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 23).toFixed(1) + '">' + esc(n.kind) + '</text>') +
+          labelTexts +
         '</g>'
       );
     });
     parts.push('</svg>');
     const siteCount = nodes.filter((n) => n.kind === 'site').length;
     const peerCount = nodes.filter((n) => n.kind === 'tailnet' && n.id !== 'tailnet-hub').length;
+    const unlabeledCount = unlabeledSet.size || (Array.isArray(layout.unlabeledIds) ? layout.unlabeledIds.length : 0);
     parts.push('<div class="topology-legend"><span><i class="topology-swatch" aria-hidden="true"></i> WAN</span><span><i class="topology-swatch tailnet" aria-hidden="true"></i> Tailnet</span><span><i class="topology-swatch offline" aria-hidden="true"></i> Offline</span><span class="topo-count">' + siteCount + ' sites · ' + peerCount + ' tailnet hosts</span></div>');
+    if (unlabeledCount > 0 || state.topoShowAllLabels) {
+      parts.push(
+        '<div class="topology-label-controls">' +
+          '<button type="button" class="btn btn-ghost" id="topology-show-all-labels" aria-pressed="' + !!state.topoShowAllLabels + '">' +
+            (state.topoShowAllLabels ? 'Auto-hide dense labels' : 'Show all labels') +
+          '</button>' +
+          (state.topoShowAllLabels
+            ? '<span class="section-sub">All labels shown</span>'
+            : '<span class="section-sub">' + unlabeledCount + ' healthy nodes unlabeled — name on hover, focus, or tap</span>') +
+        '</div>'
+      );
+    }
     if (graph.synthesized) {
       parts.push('<div class="honest-note" style="margin:0 14px 12px">Topology feed unavailable' +
         (state.homelab.topologyReason ? ' (' + esc(state.homelab.topologyReason) + ')' : '') +
@@ -2753,6 +2813,14 @@
     host.setAttribute('role', 'group');
     host.setAttribute('aria-label', 'Animated fleet topology map');
     host.classList.toggle('topo-mobile', layout.mode === 'mobile');
+    const showAllBtn = $('topology-show-all-labels');
+    if (showAllBtn) {
+      showAllBtn.addEventListener('click', () => {
+        state.topoShowAllLabels = !state.topoShowAllLabels;
+        writeStoredFlag('unifi_topo_show_all_labels', state.topoShowAllLabels);
+        renderTopology();
+      });
+    }
     const topoToggle = $('topology-summary-toggle');
     if (topoToggle) {
       const mobile = layout.mode === 'mobile';
@@ -2936,6 +3004,24 @@
     return '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="14" width="40" height="26" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 44h48l-4-4H12z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
   }
 
+  function friendlyFeedNote(raw, kind) {
+    const s = String(raw || '');
+    if (/LM_STUDIO_BASE_URL|not set|not configured/i.test(s) && (kind === 'lm' || /lm|studio/i.test(s))) {
+      return 'Local model speed tests are optional. Connect a local OpenAI-compatible server when you want token/sec readouts here.';
+    }
+    if (/UNIFI_ACCESS_BASE_URL|ACCESS_API_TOKEN|door lock/i.test(s) || kind === 'access') {
+      if (/unreachable/i.test(s)) {
+        return 'Live door lock states are unavailable from this host. Access hubs and readers still appear from Site Manager.';
+      }
+      return 'Showing Access hubs and readers from Site Manager. Live door lock states need a direct controller connection — see the README to enable them.';
+    }
+    if (/agents\.json|ingest|AGENTS_INGEST/i.test(s) || kind === 'agents') {
+      return 'No agents feed is connected yet. When you publish agent status, it will show up here.';
+    }
+    // Strip bare environment variable names from UI copy when a friendlier line exists above.
+    return s.replace(/\b[A-Z][A-Z0-9_]{3,}\b/g, '').replace(/\s{2,}/g, ' ').trim() || s;
+  }
+
   function renderDeviceCards() {
     const grid = $('device-card-grid');
     const chips = $('device-filter-chips');
@@ -2989,12 +3075,20 @@
       const reason = !cards.length
         ? (state.homelab.tailnetReason || 'No Tailscale peers are available yet. Site gateways appear on the site cards above.')
         : 'No hosts match the current filter.';
-      grid.innerHTML = '<div class="panel-empty"><strong>No tailnet hosts to show</strong>' + esc(reason) + '</div>';
+      grid.innerHTML = '<div class="panel-empty panel-empty-slim"><strong>No tailnet hosts to show</strong>' + esc(friendlyFeedNote(reason, 'tailnet')) + '</div>';
       return;
     }
 
-    grid.innerHTML = filtered.map((c) => {
+    const cpuMissing = filtered.filter((c) => !c.metrics || c.metrics.cpu == null).length;
+    const sectionNote = cpuMissing > 0
+      ? '<p class="section-metric-note" id="tailnet-cpu-note">CPU metrics are not present on ' +
+          (cpuMissing === filtered.length ? 'these Tailscale peers' : (cpuMissing + ' of ' + filtered.length + ' Tailscale peers')) +
+          ' — cards stay compact when host metrics are unavailable.</p>'
+      : '';
+
+    grid.innerHTML = sectionNote + filtered.map((c) => {
       let metricsHtml = '';
+      const compact = !c.metrics;
       if (c.metrics) {
         metricsHtml = '<div class="metric-bars">' +
           metricBarHtml('CPU', c.metrics.cpu) +
@@ -3002,12 +3096,10 @@
           metricBarHtml('Disk', c.metrics.storage) +
           (c.metrics.uptime !== null ? '<div class="metric-row"><span>Up</span><span class="metric-val tabular" style="grid-column:2 / span 2;text-align:left">' + esc(fmtUptime(c.metrics.uptime)) + '</span></div>' : '') +
         '</div>';
-      } else {
-        metricsHtml = '<div class="metric-unavailable">' + esc(c.metricsReason || 'Metrics unavailable') + '</div>';
       }
       return (
-        '<button type="button" class="device-card" data-card-id="' + esc(c.id) + '" title="Inspect ' + esc(c.name) + '">' +
-          '<div class="device-card-art" aria-hidden="true">' + deviceCardArt(c) + '</div>' +
+        '<button type="button" class="device-card' + (compact ? ' is-compact-metrics' : '') + '" data-card-id="' + esc(c.id) + '" title="Inspect ' + esc(c.name) + '">' +
+          (compact ? '' : '<div class="device-card-art" aria-hidden="true">' + deviceCardArt(c) + '</div>') +
           '<div class="device-card-head">' +
             '<div style="min-width:0">' +
               '<div class="device-card-type">' + esc(c.typeLabel) + '</div>' +
@@ -3203,8 +3295,8 @@
     const lm = state.homelab.lmstudio;
     const reason = state.homelab.lmReason || (lm && lm.reason) || '';
     if (!lm || lm.configured === false || (!asArray(lm.models).length && reason)) {
-      panel.innerHTML = '<div class="panel-empty" style="grid-column:1/-1"><strong>Local model speed test unavailable</strong>' +
-        esc(reason || 'LM Studio is not configured or not reachable.') + '</div>';
+      panel.innerHTML = '<div class="panel-empty panel-empty-slim" style="grid-column:1/-1"><strong>Local models</strong>' +
+        esc(friendlyFeedNote(reason || 'LM Studio is not configured or not reachable.', 'lm')) + '</div>';
       return;
     }
     const models = loadedModels();
@@ -3321,7 +3413,7 @@
   }
 
   function agentsConnectHint() {
-    return 'Write a JSON document matching docs/ingest/agents.example.json, then POST it to /api/ingest/agents (Authorization: Bearer &lt;token&gt;) or place it under the collector data directory as agents.json. Until a feed is connected, this view stays empty on purpose.';
+    return 'Agent status is optional. When a feed is connected, running and failed jobs show up here. Setup details live in the README.';
   }
 
   function renderAgents() {
@@ -3355,10 +3447,9 @@
       list.hidden = false;
       if (shell) shell.hidden = true;
       list.innerHTML =
-        '<div class="panel-empty panel-empty-rich">' +
-          '<strong>Connect an agents ingest feed</strong>' +
-          '<p>' + agentsConnectHint() + '</p>' +
-          '<p class="empty-meta">' + esc(state.homelab.agentsReason || 'No agents.json or ingest POST has been received yet.') + '</p>' +
+        '<div class="panel-empty panel-empty-slim">' +
+          '<strong>No agents yet</strong>' +
+          esc(friendlyFeedNote(state.homelab.agentsReason || agentsConnectHint(), 'agents')) +
         '</div>';
       return;
     }
@@ -3461,16 +3552,36 @@
       const sevRaw = String(e.severity || e.sev || e.level || '').toLowerCase();
       const sev = sevRaw === 'crit' || sevRaw === 'error' || sevRaw === 'failed' ? 'crit'
         : sevRaw === 'warn' || sevRaw === 'warning' ? 'warn'
+        : sevRaw === 'info' || sevRaw === 'ok' || sevRaw === 'recovery' ? 'ok'
         : sevRaw === 'idle' ? 'idle' : 'ok';
+      const title = e.title || e.summary || e.name || e.kind || 'Event';
+      const detail = e.detail || e.message || e.body || '';
+      // Prefer explicit severity from the collector. Only fall back to keyword heuristics
+      // when severity is absent — and treat recoveries as ok, not crit.
+      let inferred = sev;
+      if (!sevRaw) {
+        const blob = String(title + ' ' + detail);
+        if (/recover|restored|back online|is now online|CONNECTED|100%/i.test(blob) && !/→\s*(offline|DISCONNECT)/i.test(blob)) {
+          inferred = 'ok';
+        } else if (/offline|fail|error|disconnect/i.test(blob)) {
+          inferred = 'crit';
+        } else if (String(e.kind || '') === 'wan') {
+          inferred = 'warn';
+        } else {
+          inferred = 'ok';
+        }
+      }
       return {
         id: String(e.id || ('evt-' + i)),
         ts: e.ts || e.time || e.timestamp || e.at || '',
-        title: e.title || e.summary || e.name || e.kind || 'Event',
-        detail: e.detail || e.message || e.body || '',
-        site: e.site || e.source || e.kind || '',
+        title: title,
+        detail: detail,
+        site: e.site || e.source || '',
         kind: e.kind || e.type || '',
         durationMs: numOrNull(e.durationMs ?? e.duration),
-        sev: sevRaw ? sev : (/offline|fail|error|disconnect/i.test(String(e.summary || e.title || e.detail || '')) ? 'crit' : (String(e.kind || '') === 'wan' ? 'warn' : 'ok'))
+        children: asArray(e.children || e.items),
+        reconcile: !!e.reconcile,
+        sev: inferred
       };
     }).sort((a, b) => {
       const ta = new Date(typeof a.ts === 'number' ? a.ts * 1000 : a.ts).getTime() || 0;
@@ -3513,16 +3624,26 @@
         '</li>';
       return;
     }
-    ol.innerHTML = events.map((e) => (
-      '<li class="activity-item ' + esc(e.sev) + '">' +
-        '<div class="activity-time">' + esc(e.ts ? fmtDateTimeET(e.ts) : '—') +
-          (e.site ? ' · ' + esc(e.site) : '') +
-          (e.durationMs != null ? ' · ' + esc(fmtDurationMs(e.durationMs)) : '') +
-        '</div>' +
-        '<div class="activity-title">' + esc(e.title) + '</div>' +
-        (e.detail ? '<div class="activity-detail">' + esc(e.detail) + '</div>' : '') +
-      '</li>'
-    )).join('');
+    ol.innerHTML = events.map((e) => {
+      const kids = asArray(e.children || e.items);
+      const childHtml = kids.length
+        ? ('<details class="activity-children"><summary>' + kids.length + ' related changes</summary><ul>' +
+            kids.map((c) => '<li>' + esc(c.title || c.summary || c.name || c.detail || 'change') +
+              (c.detail ? ' — ' + esc(c.detail) : '') + '</li>').join('') +
+          '</ul></details>')
+        : '';
+      return (
+        '<li class="activity-item ' + esc(e.sev) + (e.reconcile ? ' activity-reconcile' : '') + '">' +
+          '<div class="activity-time">' + esc(e.ts ? fmtDateTimeET(e.ts) : '—') +
+            (e.site ? ' · ' + esc(e.site) : '') +
+            (e.durationMs != null ? ' · ' + esc(fmtDurationMs(e.durationMs)) : '') +
+          '</div>' +
+          '<div class="activity-title">' + esc(e.title) + '</div>' +
+          (e.detail ? '<div class="activity-detail">' + esc(e.detail) + '</div>' : '') +
+          childHtml +
+        '</li>'
+      );
+    }).join('');
   }
 
   function renderHomelab() {

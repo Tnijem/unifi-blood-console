@@ -46,7 +46,7 @@ function metricsFromPeer(peer) {
   const storage = pickMetric(src, ['storage', 'disk', 'diskPercent']);
   const uptimeSec = pickMetric(src, ['uptimeSec', 'uptime', 'Uptime']);
   const metrics = {};
-  metrics.cpu = metricOrUnavailable(cpu, 'CPU metric not present on this Tailscale peer');
+  metrics.cpu = metricOrUnavailable(cpu, 'CPU metrics are not present on this Tailscale peer');
   metrics.ram = metricOrUnavailable(ram, 'RAM metric not present on this Tailscale peer');
   metrics.storage = metricOrUnavailable(storage, 'Storage metric not present on this Tailscale peer');
   metrics.uptimeSec = metricOrUnavailable(uptimeSec, 'Uptime metric not present on this Tailscale peer');

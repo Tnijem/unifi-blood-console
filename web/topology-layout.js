@@ -7,9 +7,10 @@
 
   function measureLabel(name, kind) {
     // Keep labels short so they fit beside disks without crossing neighbors.
+    // Width tracks the ~17px CSS font so collision packing matches rendered glyphs.
     const short = name.length > 16 ? name.slice(0, 15) + '…' : name;
-    const w = Math.max(44, Math.min(128, short.length * 6.8 + 10));
-    const h = kind && kind !== 'wan' && kind !== 'internet' && kind !== 'tailnet' ? 26 : 16;
+    const w = Math.max(52, Math.min(148, short.length * 8.2 + 14));
+    const h = kind && kind !== 'wan' && kind !== 'internet' && kind !== 'tailnet' ? 28 : 18;
     return { text: short, w, h };
   }
 
@@ -77,12 +78,13 @@
     }
 
     if (mobile) {
-      return layoutMobile(wanHub, tnHub, sites, peers, gateways);
+      return layoutMobile(wanHub, tnHub, sites, peers, gateways, opts);
     }
-    return layoutDesktop(wanHub, tnHub, sites, peers, gateways);
+    return layoutDesktop(wanHub, tnHub, sites, peers, gateways, opts);
   }
 
-  function layoutMobile(wanHub, tnHub, sites, peers, gateways) {
+  function layoutMobile(wanHub, tnHub, sites, peers, gateways, opts) {
+    void opts;
     const w = 390;
     const rowH = 48;
     const rows = [];
@@ -116,6 +118,7 @@
       boxes.push(labelBox);
       placed[r.node.id].labelBox = labelBox;
     });
+    const labeledIds = Object.keys(placed);
     return {
       placed,
       width: w,
@@ -124,16 +127,24 @@
       boxes,
       wanHubId: wanHub.id,
       tnHubId: tnHub && tnHub.id,
+      labeledIds: labeledIds,
+      unlabeledIds: [],
       visibleCount: uniq.length,
       totalCount: uniq.length
     };
   }
 
-  function layoutDesktop(wanHub, tnHub, sites, peers, gateways) {
+  function layoutDesktop(wanHub, tnHub, sites, peers, gateways, opts) {
+    opts = opts || {};
     const siteCount = Math.max(sites.length, 1);
     const peerCount = Math.max(peers.length, 0);
-    // Wide canvas so full-width maps keep ~11px labels near 10px+ when scaled.
-    const w = Math.max(1180, Math.min(1600, 960 + siteCount * 14 + peerCount * 10));
+    // Keep the canvas near typical panel widths so CSS ~17px labels still
+    // render ≥10px after SVG scaling at 850–1440 viewports (avoid a 1600-wide
+    // viewBox that shrinks type below the readability floor). Small fleets get
+    // a bit more width so every label can sit beside its disk.
+    const w = siteCount <= 24
+      ? Math.max(1040, Math.min(1240, 1000 + siteCount * 8 + peerCount * 6))
+      : Math.max(980, Math.min(1180, 920 + Math.min(siteCount, 28) * 6 + Math.min(peerCount, 14) * 4));
     // Tall enough that each site can keep a beside-node label without a thin arc.
     const labelRows = Math.max(siteCount, peerCount) + 2;
     const h = siteCount > 28
@@ -168,16 +179,23 @@
       boxes.push(circleBox(px, py, 6));
     });
 
-    const labelBoxes = placeLabels(placed, boxes, w, h);
+    const showAll = !!opts.showAllLabels;
+    const labelResult = placeLabels(placed, boxes, w, h, {
+      showAllLabels: showAll,
+      wanHubId: wanHub.id,
+      tnHubId: tnHub && tnHub.id
+    });
 
     return {
       placed,
       width: w,
       height: h,
       mode: 'desktop',
-      boxes: boxes.concat(labelBoxes),
+      boxes: boxes.concat(labelResult.boxes || []),
       wanHubId: wanHub.id,
       tnHubId: tnHub && tnHub.id,
+      labeledIds: labelResult.labeledIds || [],
+      unlabeledIds: labelResult.unlabeledIds || [],
       visibleCount: Object.keys(placed).length,
       totalCount: Object.keys(placed).length
     };
@@ -294,16 +312,60 @@
     return { x: x, y: y };
   }
 
-  function placeLabels(placed, obstacleBoxes, w, h) {
+  function nodePriority(n, wanHubId, tnHubId) {
+    if (!n) return 0;
+    if (n.id === wanHubId || n.id === tnHubId || n.kind === 'wan' || n.kind === 'internet') return 100;
+    if (n.online === false || n.sev === 'crit' || n.status === 'offline') return 80;
+    if (n.sev === 'warn') return 60;
+    if (n.kind === 'site') return 40;
+    if (n.kind === 'tailnet' || n.kind === 'peer' || n.kind === 'host') return 30;
+    return 10;
+  }
+
+  function placeLabels(placed, obstacleBoxes, w, h, opts) {
     // Pack labels into per-side vertical slots so each stays beside its node.
     // Avoids the thin-arc failure mode where collision resolve slides labels away.
+    opts = opts || {};
+    const showAll = !!opts.showAllLabels;
     const gap = 2;
-    const items = Object.keys(placed).map((id) => {
+    const allItems = Object.keys(placed).map((id) => {
       const p = placed[id];
       const n = p.node;
       const m = measureLabel(n.name || n.label || id, n.kind);
-      return { id: id, p: p, m: m, side: p.labelSide || 'right' };
+      return {
+        id: id,
+        p: p,
+        m: m,
+        side: p.labelSide || 'right',
+        priority: nodePriority(n, opts.wanHubId, opts.tnHubId),
+        hub: id === opts.wanHubId || id === opts.tnHubId || (n && (n.kind === 'wan' || n.kind === 'internet'))
+      };
     });
+
+    // Density budget: keep hubs + problem nodes labeled; leave healthy unlabeled
+    // when the fleet is too large for ~10px readable labels without overlap.
+    const siteLike = allItems.filter((e) => e.p.node && String(e.p.node.kind).toLowerCase() === 'site');
+    const peerLike = allItems.filter((e) => {
+      const k = e.p.node && String(e.p.node.kind).toLowerCase();
+      return k === 'tailnet' || k === 'peer' || k === 'host';
+    });
+    const dense = siteLike.length >= 28 || (siteLike.length + peerLike.length) >= 40;
+    let items = allItems;
+    const unlabeledIds = [];
+    const labeledIds = [];
+    if (!showAll && dense) {
+      items = allItems.filter((e) => {
+        if (e.hub || e.priority >= 60) {
+          labeledIds.push(e.id);
+          return true;
+        }
+        unlabeledIds.push(e.id);
+        e.p.labelBox = null;
+        return false;
+      });
+    } else {
+      allItems.forEach((e) => labeledIds.push(e.id));
+    }
 
     function hitsForeignDisk(box, p) {
       for (let i = 0; i < obstacleBoxes.length; i++) {
@@ -396,7 +458,7 @@
     const left = items.filter((e) => e.side === 'left');
     const right = items.filter((e) => e.side === 'right');
     const other = items.filter((e) => e.side !== 'left' && e.side !== 'right');
-    const boxes = [].concat(packSide(left, 'left') || [], packSide(right, 'right') || []);
+    let boxes = [].concat(packSide(left, 'left') || [], packSide(right, 'right') || []);
 
     other.forEach((e) => {
       const prefer = preferredLabelOrigin(e, w, h);
@@ -418,7 +480,43 @@
       boxes.push(box);
     });
 
-    return boxes;
+    // If packed labels still collide, drop lowest-priority first. showAll still
+    // resolves hard overlaps so the map stays readable; it just starts with a
+    // fuller label set before culling.
+    let guard = 0;
+    while (guard < 80) {
+      const hit = labelBoxesIntersect(boxes);
+      if (!hit) break;
+      const drop = [hit.a, hit.b].sort((a, b) => {
+        const pa = allItems.find((e) => e.id === a.id);
+        const pb = allItems.find((e) => e.id === b.id);
+        return (pa ? pa.priority : 0) - (pb ? pb.priority : 0);
+      })[0];
+      if (!drop || !drop.id) break;
+      const victim = allItems.find((e) => e.id === drop.id);
+      if (victim && victim.hub) {
+        // Never drop a hub — drop the other if possible
+        const other = drop.id === hit.a.id ? hit.b : hit.a;
+        const otherVictim = allItems.find((e) => e.id === other.id);
+        if (!otherVictim || otherVictim.hub) break;
+        boxes = boxes.filter((b) => b.id !== other.id);
+        otherVictim.p.labelBox = null;
+        unlabeledIds.push(other.id);
+        const ix = labeledIds.indexOf(other.id);
+        if (ix >= 0) labeledIds.splice(ix, 1);
+      } else {
+        boxes = boxes.filter((b) => b.id !== drop.id);
+        if (victim) {
+          victim.p.labelBox = null;
+          unlabeledIds.push(drop.id);
+          const ix = labeledIds.indexOf(drop.id);
+          if (ix >= 0) labeledIds.splice(ix, 1);
+        }
+      }
+      guard++;
+    }
+
+    return { boxes: boxes, labeledIds: labeledIds, unlabeledIds: unlabeledIds };
   }
 
   function labelBoxesIntersect(boxes) {

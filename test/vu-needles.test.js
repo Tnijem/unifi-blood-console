@@ -2,7 +2,7 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const vu = require('../web/vu-needles.js');
+const vu = require('../web/vu-needles');
 
 describe('vu-needles ballistics', () => {
   it('maps pct to dial degrees and back', () => {
@@ -11,15 +11,28 @@ describe('vu-needles ballistics', () => {
     assert.ok(Math.abs(vu.degToPct(vu.pctToDeg(42)) - 42) < 1e-9);
   });
 
-  it('keeps sway amplitude inside the true reading zone', () => {
-    // Near the warn boundary from the OK side
-    const ampOk = vu.maxSafeAmplitude(86);
-    assert.ok(ampOk < (86 - vu.CONFIG.zoneOkAt));
-    assert.equal(vu.zoneForPct(86), 'ok');
-    // Crit side
-    const ampCrit = vu.maxSafeAmplitude(10);
-    assert.ok(ampCrit <= 10);
-    assert.ok(10 + ampCrit < vu.CONFIG.zoneWarnAt);
+  it('idle amplitude targets ~5–8° peak-to-peak (half in % of scale)', () => {
+    const half = vu.amplitudeFor(50, 0.5, null);
+    const ppDeg = (half * 2 / 100) * vu.CONFIG.sweepDeg;
+    assert.ok(ppDeg >= vu.CONFIG.idlePeakToPeakDegMin - 0.3, 'ppDeg=' + ppDeg);
+    assert.ok(ppDeg <= vu.CONFIG.idlePeakToPeakDegMax + 0.3, 'ppDeg=' + ppDeg);
+  });
+
+  it('music amplitude targets ~8–14° peak-to-peak', () => {
+    const half = vu.amplitudeFor(50, 0.5, 0.8);
+    const ppDeg = (half * 2 / 100) * vu.CONFIG.sweepDeg;
+    assert.ok(ppDeg >= vu.CONFIG.musicPeakToPeakDegMin - 0.3, 'ppDeg=' + ppDeg);
+    assert.ok(ppDeg <= vu.CONFIG.musicPeakToPeakDegMax + 0.3, 'ppDeg=' + ppDeg);
+  });
+
+  it('sway is not clamped to colour zones (WAN 99.8% still has room below)', () => {
+    const half = vu.amplitudeFor(99.8, 0.5, null);
+    const b = vu.bounceBounds(99.8, half);
+    assert.ok(b.hi <= 100);
+    assert.ok(b.lo < 99.8 - 0.5, 'must bounce below true: lo=' + b.lo);
+    // Crossing zoneOkAt (85) from an OK reading is allowed
+    const mid = vu.bounceBounds(86, vu.amplitudeFor(86, 1, null));
+    assert.ok(mid.lo < vu.CONFIG.zoneOkAt, 'may enter warn band: lo=' + mid.lo);
   });
 
   it('parks missing data at rest with zero velocity after integrate toward 0', () => {
@@ -38,7 +51,6 @@ describe('vu-needles ballistics', () => {
     const meanA = a.reduce((x, y) => x + y, 0) / a.length;
     const meanB = b.reduce((x, y) => x + y, 0) / b.length;
     assert.ok(meanA > 0.05 && meanB > 0.05);
-    // Channels should not be identical
     let diff = 0;
     for (let i = 0; i < a.length; i++) diff += Math.abs(a[i] - b[i]);
     assert.ok(diff > 0.5);
@@ -62,12 +74,16 @@ describe('vu-needles ballistics', () => {
     eng.upsert({ id: 'wan', pct: 99, el: { style: {}, isConnected: true }, fromRest: true });
     const m = eng.getMeter('wan');
     assert.equal(m.truePct, 99);
-    assert.equal(m.posPct, 0); // starts at rest
+    assert.equal(m.posPct, 0);
     eng.setHolding('wan', true);
     assert.equal(m.holding, true);
-    // Glide toward hold target with ballistics
-    for (let i = 0; i < 180; i++) vu.integrateNeedle(m, m.truePct, 1 / 60);
-    assert.ok(Math.abs(m.posPct - m.truePct) < 2, 'held needle settles near true (' + m.posPct + ')');
+    for (let i = 0; i < 60; i++) {
+      vu.integrateNeedle(m, m.truePct, 1 / 60, {
+        stiffness: vu.CONFIG.holdAttack,
+        damping: vu.CONFIG.holdDamping,
+      });
+    }
+    assert.ok(Math.abs(m.posPct - m.truePct) < 0.5, 'held needle settles near true (' + m.posPct + ')');
     eng.destroy();
   });
 
@@ -77,15 +93,12 @@ describe('vu-needles ballistics', () => {
     assert.equal(vu.intensityFromSignal('firmware', model, null), 0);
   });
 
-  it('amplitude never exceeds safe zone bound', () => {
-    for (const pct of [5, 50, 69, 71, 84, 86, 99]) {
-      const safe = vu.maxSafeAmplitude(pct);
+  it('amplitude stays within end stops via bounceBounds', () => {
+    for (const pct of [5, 50, 69, 71, 84, 86, 99.8]) {
       const amp = vu.amplitudeFor(pct, 1, null);
-      assert.ok(amp <= safe + 1e-9, 'pct=' + pct);
-      const z = vu.zoneForPct(pct);
-      const b = vu.zoneBounds(z);
-      assert.ok(pct - amp >= b.lo - 1e-6);
-      assert.ok(pct + amp <= b.hi + 1e-6);
+      const b = vu.bounceBounds(pct, amp);
+      assert.ok(b.lo >= 0 && b.hi <= 100, 'pct=' + pct);
+      assert.ok(b.lo <= pct && b.hi >= Math.min(pct, 100), 'window covers true pct=' + pct);
     }
   });
 });

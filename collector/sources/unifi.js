@@ -31,13 +31,13 @@ function accessPayload(configured, ok, doors) {
     return {
       connectorStatus: 'unreachable',
       doors: [],
-      note: 'UNIFI_ACCESS_BASE_URL is configured but unreachable from this host; showing live Access hardware from Site Manager.',
+      note: 'Live door lock states are unavailable from this host; showing Access hardware from Site Manager.',
     };
   }
   return {
     connectorStatus: 'lan_required',
     doors: [],
-    note: 'Showing live Access hubs & readers from Site Manager. Set UNIFI_ACCESS_BASE_URL (LAN/Tailscale controller port 12445) + UNIFI_ACCESS_API_TOKEN for live door lock states and entry logs.',
+    note: 'Showing Access hubs and readers from Site Manager. Live door lock states need a direct controller connection — see the README to enable them.',
   };
 }
 

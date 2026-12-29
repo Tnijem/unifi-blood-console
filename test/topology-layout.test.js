@@ -96,6 +96,58 @@ describe('topology layout', () => {
     assert.equal(placedSites.length, 40);
   });
 
+  function fleetNodes(siteCount, peerCount) {
+    const nodes = [
+      { id: 'wan-hub', name: 'Internet', kind: 'wan', online: true },
+      { id: 'tailnet-hub', name: 'Tailnet', kind: 'tailnet', online: true }
+    ];
+    for (let i = 0; i < siteCount; i++) {
+      nodes.push({
+        id: 'site:s' + i,
+        name: 'Invented Site ' + (i + 1),
+        kind: 'site',
+        online: i % 11 !== 0,
+        sev: i % 11 === 0 ? 'crit' : (i % 17 === 0 ? 'warn' : 'ok')
+      });
+    }
+    for (let i = 0; i < peerCount; i++) {
+      nodes.push({
+        id: 'peer:p' + i,
+        name: 'Invented Host ' + (i + 1),
+        kind: 'tailnet',
+        online: i !== 3
+      });
+    }
+    return nodes;
+  }
+
+  it('51 sites + 13 hosts: hubs labeled, healthy may be unlabeled, no overlaps', () => {
+    const layout = topo.layoutTopology(fleetNodes(51, 13), { mobile: false });
+    assert.ok(layout.unlabeledIds && layout.unlabeledIds.length > 0, 'expected some unlabeled on dense fleet');
+    assert.ok(layout.labeledIds.includes('wan-hub'));
+    assert.ok(layout.labeledIds.includes('tailnet-hub'));
+    const hit = topo.labelBoxesIntersect(layout.boxes);
+    assert.equal(hit, null, hit ? ('overlap ' + hit.a.id + ' vs ' + hit.b.id) : '');
+    assert.equal(Object.keys(layout.placed).filter((id) => id.startsWith('site:')).length, 51);
+    // Problem sites stay labeled
+    Object.values(layout.placed).forEach((p) => {
+      if (!p.node || p.node.kind !== 'site') return;
+      if (p.node.sev === 'crit' || p.node.online === false) {
+        assert.ok(p.labelBox, 'problem site should keep a label: ' + p.node.id);
+      }
+    });
+  });
+
+  it('60 sites: showAllLabels labels more than auto mode without overlaps', () => {
+    const auto = topo.layoutTopology(fleetNodes(60, 13), { mobile: false, showAllLabels: false });
+    assert.ok(auto.unlabeledIds.length > 0);
+    const all = topo.layoutTopology(fleetNodes(60, 13), { mobile: false, showAllLabels: true });
+    assert.ok(all.labeledIds.length > auto.labeledIds.length, 'show-all should keep more labels');
+    assert.equal(Object.keys(all.placed).filter((id) => id.startsWith('site:')).length, 60);
+    const hit = topo.labelBoxesIntersect(all.boxes);
+    assert.equal(hit, null, hit ? ('show-all overlap ' + hit.a.id + ' vs ' + hit.b.id) : '');
+  });
+
   it('mobile layout stacks every site with readable height', () => {
     const layout = topo.layoutTopology(siteNodes(22), { mobile: true });
     assert.equal(layout.mode, 'mobile');

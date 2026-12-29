@@ -52,6 +52,27 @@ html, body {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.topbar-right {
+  justify-content: flex-end;
+  row-gap: 8px;
+}
+/* Mid widths (768–1100): keep Log out / Refresh / skin switch reachable when
+   overflow-x is hidden on the document — wrap instead of clipping. */
+@media (max-width: 1100px) {
+  .topbar {
+    align-items: flex-start;
+  }
+  .topbar-right {
+    flex: 1 1 280px;
+    max-width: 100%;
+  }
+  .topbar-center {
+    flex: 1 1 240px;
+    max-width: 100%;
+  }
 }
 
 .brand {
@@ -284,9 +305,12 @@ html, body {
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  line-height: 1.25;
+  max-width: 100%;
+  hyphens: auto;
 }
 .inspect-arrow {
   font-size: 12px;
@@ -1765,7 +1789,7 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 .topology-node-label {
   fill: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 17px;
   font-weight: 600;
   pointer-events: none;
 }
@@ -2287,22 +2311,81 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   font-size: 12px;
 }
 
-/* Mobile: compact healthy site rows; problem sites stay expanded */
+/* Healthy sites: compact rows by default; problem sites stay full cards.
+   Toggle `.sites-show-all-cards` (remembered) to expand every site. */
 .topology-summary-toggle { display: none; }
+.sites-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  flex-wrap: wrap;
+}
+.sites-view-toggle .btn {
+  min-height: 32px;
+}
+#sites-container:not(.sites-show-all-cards) .site-card-healthy[data-compact-collapsible="1"]:not(.is-expanded) .site-card-expand,
+#sites-container:not(.sites-show-all-cards) .site-card-healthy[data-compact-collapsible="1"]:not(.is-expanded) .site-spark {
+  display: none;
+}
+#sites-container:not(.sites-show-all-cards) .site-card-healthy[data-compact-collapsible="1"] {
+  padding: 6px 10px;
+  gap: 2px;
+}
+#sites-container:not(.sites-show-all-cards) .site-card-healthy[data-compact-collapsible="1"] .site-card-head {
+  cursor: pointer;
+}
+#sites-container:not(.sites-show-all-cards) .site-card-healthy[data-compact-collapsible="1"] .site-hw {
+  display: none;
+}
+#sites-container:not(.sites-show-all-cards) .site-grid-compact {
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  #sites-container:not(.sites-show-all-cards) .site-grid-compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1280px) {
+  #sites-container:not(.sites-show-all-cards) .site-grid-compact {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.device-card.is-compact-metrics {
+  padding: 10px 12px;
+  gap: 6px;
+}
+.device-card.is-compact-metrics .device-card-art {
+  display: none;
+}
+.device-card.is-compact-metrics .metric-bars {
+  display: none;
+}
+.section-metric-note {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.panel-empty.panel-empty-slim {
+  padding: 10px 14px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.panel-empty.panel-empty-slim strong {
+  display: inline;
+  font-size: inherit;
+  margin-right: 6px;
+}
+.pa-card .honest-note.honest-note-slim {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  font-size: 11px;
+  line-height: 1.35;
+}
 @media (max-width: 640px) {
-  .site-card-healthy[data-compact-collapsible="1"]:not(.is-expanded) .site-card-expand,
-  .site-card-healthy[data-compact-collapsible="1"]:not(.is-expanded) .site-spark {
-    display: none;
-  }
-  .site-card-healthy[data-compact-collapsible="1"] {
-    padding: 6px 8px;
-    gap: 2px;
-  }
-  .site-card-healthy[data-compact-collapsible="1"] .site-card-head {
-    cursor: pointer;
-  }
-  .site-card-healthy[data-compact-collapsible="1"] .site-hw {
-    display: none;
+  #sites-container:not(.sites-show-all-cards) .site-grid-compact {
+    grid-template-columns: 1fr;
   }
   .topology-map.topo-collapsed-mobile {
     display: none;
@@ -2343,6 +2426,33 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   height: auto;
 }
 .topo-count { margin-left: auto; color: var(--text-secondary); }
+.topology-label-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 14px 12px;
+}
+.topology-node-disk:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+.topology-unlabeled .topology-node-disk {
+  stroke-width: 1.4;
+}
+.activity-children {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.activity-children summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+.activity-children ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
 
 /* Agents / Activity rich layout */
 .agents-summary,

@@ -59,7 +59,20 @@ npm run demo
 
 - Env demo loads `fixtures/demo-full.json` (Blood uses `web/demo-overview.json`) and never calls live APIs.
 - The **Demo mode** toggle sets cookie `unifi_console_demo=1` and `?demo=1`; the Node API masks names, hostnames, IPs, MACs, and emails before JSON reaches the browser and sends `X-Demo-Mode: true`.
-- Regenerate UniFi demo overview: `npm run gen:demo`. Extended fixtures: `npm run gen:fixtures`.
+- Regenerate UniFi demo overview: `npm run gen:demo`. Extended fixtures: `npm run gen:fixtures`. Large invented fleet (51 sites / ~421 devices / 13 tailnet hosts): `npm run gen:fixtures:large` → `fixtures/demo-large.json`. Serve it with `UNIFI_FIXTURES_PATH=./fixtures/demo-large.json UNIFI_DEMO_MODE=1 npm start`.
+
+### Running without root (systemd credentials)
+
+The collector reads Protect / Site Manager key files from `UNIFI_*_API_KEY_FILE` when set, or from `$CREDENTIALS_DIRECTORY` (systemd `LoadCredential=`). See [`docs/systemd/unifi-console.example.service`](docs/systemd/unifi-console.example.service) for a `DynamicUser=` + `LoadCredential=` example. Do not put real hostnames or secret paths in the repo.
+
+### Fixtures
+
+Both files hold invented data only.
+
+| File | Size of fleet | Regenerate | Used by |
+| :--- | :--- | :--- | :--- |
+| `fixtures/demo-full.json` | 22 sites | `npm run gen:fixtures` | Env demo mode |
+| `fixtures/demo-large.json` | 51 sites, 51 consoles, 421 devices, 13 tailnet hosts | `npm run gen:fixtures:large` | Scale checks; the server does not load it by default |
 
 ## Environment variables
 
@@ -73,8 +86,11 @@ Copy `.env.example`. Names only (no secrets in git):
 | `UNIFI_CACHE_TTL_SEC` | No | `60` | Snapshot / cache TTL (min 5) |
 | `UNIFI_CONSOLE_TITLE` | No | `UNIFI COMMAND` | Header title |
 | `UNIFI_PROTECT_BASE_URL` / `UNIFI_PROTECT_API_KEY` / `UNIFI_PROTECT_API_KEY_FILE` | No | — | Protect Integration API |
+| `UNIFI_SM_API_KEY_FILE` | No | — | Optional Site Manager key file (also reads `$CREDENTIALS_DIRECTORY/unifi_sm_api_key`) |
 | `UNIFI_ACCESS_BASE_URL` / `UNIFI_ACCESS_API_TOKEN` | No | — | Access Developer API |
 | `UNIFI_DEMO_MODE` | No | off | Serve fixtures only |
+| `UNIFI_FIXTURES_PATH` | No | `fixtures/demo-full.json` | Demo fixture JSON (e.g. `fixtures/demo-large.json`) |
+| `CREDENTIALS_DIRECTORY` | No | — | Set by systemd `LoadCredential=`; key files are read from here when `*_API_KEY_FILE` is unset |
 | `UNIFI_DATA_DIR` | No | `./data` | Snapshot directory |
 | `TAILSCALE_STATUS_CMD` | No | `tailscale` | CLI for `status --json` |
 | `TAILSCALE_API_KEY` / `TAILSCALE_TAILNET` | No | — | Fallback if CLI missing |

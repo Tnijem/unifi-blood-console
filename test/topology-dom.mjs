@@ -65,21 +65,40 @@ async function measureTopology(page) {
     const labelRects = [];
     const diskRects = [];
     const farLabels = [];
+    let minLabelFont = Infinity;
+    let unlabeled = 0;
+    let unlabeledFocusable = 0;
     nodes.forEach((g) => {
       const disk = g.querySelector('.topology-node-disk');
       const label = g.querySelector('.topology-node-label');
+      const id = g.getAttribute('data-node-id') || '';
+      if (disk) {
+        const dr = rectOf(disk);
+        diskRects.push({ ...dr, id });
+        const focusable = disk.getAttribute('tabindex') === '0' || disk.getAttribute('role') === 'button';
+        if (!label) {
+          unlabeled += 1;
+          if (focusable && disk.getAttribute('aria-label')) unlabeledFocusable += 1;
+        }
+      }
       if (!disk || !label) return;
       const dr = rectOf(disk);
       const lr = rectOf(label);
-      diskRects.push(dr);
-      labelRects.push({ ...lr, id: g.getAttribute('data-node-id') });
+      labelRects.push({ ...lr, id, ownDisk: dr });
+      const cs = window.getComputedStyle(label);
+      const fs = parseFloat(cs.fontSize) || 0;
+      // Approximate rendered size after SVG scaling
+      const svg = label.ownerSVGElement;
+      const svgBox = svg ? svg.getBoundingClientRect() : null;
+      const vb = svg && svg.viewBox && svg.viewBox.baseVal;
+      const scale = (svgBox && vb && vb.width) ? (svgBox.width / vb.width) : 1;
+      const rendered = fs * scale;
+      if (rendered > 0) minLabelFont = Math.min(minLabelFont, rendered);
       const dx = lr.cx - dr.cx;
       const dy = lr.cy - dr.cy;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      // Labels should sit beside their node — allow generous desktop column packing.
-      // Labels must sit beside their disk (not a detached left/right column).
       const maxDist = window.innerWidth <= 640 ? 180 : 180;
-      if (dist > maxDist) farLabels.push({ id: g.getAttribute('data-node-id'), dist: Math.round(dist) });
+      if (dist > maxDist) farLabels.push({ id, dist: Math.round(dist) });
     });
 
     function meaningfulOverlap(a, b) {
@@ -95,10 +114,9 @@ async function measureTopology(page) {
       }
     }
     let labelDiskHits = 0;
-    labelRects.forEach((lr, i) => {
-      diskRects.forEach((dr, j) => {
-        // Ignore the label's own disk (same index in parallel arrays)
-        if (i === j) return;
+    labelRects.forEach((lr) => {
+      diskRects.forEach((dr) => {
+        if (dr.id === lr.id) return;
         if (meaningfulOverlap(lr, dr)) labelDiskHits++;
       });
     });
@@ -106,6 +124,7 @@ async function measureTopology(page) {
     const subText = (sub && sub.textContent) || '';
     const subSiteMatch = /(\d+)\s*sites/.exec(subText);
     const reportedSites = subSiteMatch ? Number(subSiteMatch[1]) : null;
+    const showAllBtn = !!document.getElementById('topology-show-all-labels');
 
     return {
       siteCards,
@@ -120,6 +139,10 @@ async function measureTopology(page) {
       labelDiskHits,
       farLabels: farLabels.slice(0, 8),
       farCount: farLabels.length,
+      minLabelFont: minLabelFont === Infinity ? null : minLabelFont,
+      unlabeled,
+      unlabeledFocusable,
+      showAllBtn,
       subText,
     };
   });
@@ -170,6 +193,15 @@ async function runSuite(browser, base, label, opts = {}) {
         if (m.labelLabelHits > 0) failures.push(`${tag}: ${m.labelLabelHits} label↔label overlaps`);
         if (m.labelDiskHits > 0) failures.push(`${tag}: ${m.labelDiskHits} label↔other-disk overlaps`);
         if (m.farCount > 0) failures.push(`${tag}: ${m.farCount} labels far from nodes e.g. ${JSON.stringify(m.farLabels)}`);
+        if (m.minLabelFont != null && m.minLabelFont < 9.5 && width >= 850) {
+          failures.push(`${tag}: label font ~${m.minLabelFont.toFixed(1)}px < 10px`);
+        }
+        if (m.unlabeled > 0 && m.unlabeledFocusable !== m.unlabeled) {
+          failures.push(`${tag}: unlabeled nodes not keyboard-reachable (${m.unlabeledFocusable}/${m.unlabeled})`);
+        }
+        if (m.unlabeled > 0 && !m.showAllBtn && width >= 850) {
+          failures.push(`${tag}: missing Show all labels control for ${m.unlabeled} unlabeled`);
+        }
         const hasInternet = m.hubLabels.some((h) => /^Internet(\s*\/\s*WAN)?$/i.test(String(h).trim()));
         const hasTailnet = m.hubLabels.some((h) => /^Tailnet$/i.test(String(h).trim()));
         if (!hasInternet) failures.push(`${tag}: missing Internet hub label (got ${JSON.stringify(m.hubLabels)})`);
@@ -177,7 +209,7 @@ async function runSuite(browser, base, label, opts = {}) {
         if (m.hubLabels.some((h) => /Clinic|Bistro|Loft|Pharmacy/i.test(h))) {
           failures.push(`${tag}: hub label looks like a site name: ${JSON.stringify(m.hubLabels)}`);
         }
-        console.log(`ok: ${tag} sites=${m.siteNodeCount} nodes=${m.nodeCount} hubs=${m.hubLabels.join('/')}`);
+        console.log(`ok: ${tag} sites=${m.siteNodeCount} nodes=${m.nodeCount} hubs=${m.hubLabels.join('/')} unlabeled=${m.unlabeled} minFont=${m.minLabelFont == null ? 'n/a' : m.minLabelFont.toFixed(1)}`);
       } catch (e) {
         failures.push(`${label}/${skin}@${width}: ${e.message}`);
       }

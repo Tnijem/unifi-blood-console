@@ -216,8 +216,11 @@ To roll forward again, stop Blood by unit or exact PID and start `npm start` as 
 
 - Node allows GET/HEAD everywhere it serves, plus `POST /api/lmstudio/speedtest` and
   authenticated `POST /api/ingest/agents` when `INGEST_TOKEN` is set.
-- `UNIFI_DEMO_MODE=1` loads `fixtures/demo-full.json` and never calls live APIs.
+- `UNIFI_DEMO_MODE=1` loads `fixtures/demo-full.json` (or `UNIFI_FIXTURES_PATH`) and never calls live APIs.
   If a fixture response still contains a known real host name or domain, the server masks it.
+- Running without root: use the example unit in `docs/systemd/unifi-console.example.service`
+  (`DynamicUser=` + `LoadCredential=`). The collector reads key material from
+  `UNIFI_*_API_KEY_FILE` or `$CREDENTIALS_DIRECTORY` (see README).
 - Query `?demo=1` or cookie `unifi_console_demo=1` masks names, hostnames, IPs, MACs,
   emails, ISP labels, tailnet domains, and reason strings on the JSON response even when
   the process is using live snapshots.

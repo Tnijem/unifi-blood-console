@@ -1,0 +1,53 @@
+# Example hardened unit for the extended Node console.
+# Copy and adjust paths for the host. Do not commit real hostnames or secrets.
+#
+#   sudo install -m 0644 unifi-console.example.service /etc/systemd/system/unifi-console.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now unifi-console
+#
+# Secrets: prefer LoadCredential= (systemd sets CREDENTIALS_DIRECTORY).
+# The collector also reads UNIFI_*_API_KEY_FILE when set explicitly.
+
+[Unit]
+Description=UniFi Command Console (Node, read-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/unifi-console
+ExecStart=/usr/bin/node server/index.js
+Restart=on-failure
+RestartSec=5
+
+# Bind via env (UNIFI_PORT). Process listens on 127.0.0.1 only.
+Environment=NODE_ENV=production
+EnvironmentFile=-/etc/unifi-console.env
+
+# Non-root hardened defaults
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/unifi-console
+
+# Credentials appear under $CREDENTIALS_DIRECTORY (names only — no paths with secrets).
+# Example credential files the collector looks for when *_API_KEY_FILE is unset:
+#   unifi_sm_api_key
+#   unifi_protect_api_key
+LoadCredential=unifi_sm_api_key:/etc/unifi-console/sm_api_key
+LoadCredential=unifi_protect_api_key:/etc/unifi-console/protect_api_key
+
+[Install]
+WantedBy=multi-user.target

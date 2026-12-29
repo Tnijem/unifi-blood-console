@@ -36,20 +36,24 @@
     mass: 1,
     maxDtSec: 0.05,    // clamp after tab resume
     substepSec: 1 / 120,
-    // Decorative bounce amplitude (% of full scale), centred on true reading
-    idleAmplitudePct: 1.35,
-    maxAmplitudePct: 4.8,
+    // Peak-to-peak decorative bounce in degrees (of the ~96° sweep).
+    // Accuracy is the fixed true-value mark + printed number + hold — not the sway.
+    idlePeakToPeakDegMin: 6.5,
+    idlePeakToPeakDegMax: 9,
+    musicPeakToPeakDegMin: 9,
+    musicPeakToPeakDegMax: 14,
     // Music envelope shape
     accentBoost: 1.55,
-    quietFloor: 0.22,
+    quietFloor: 0.28,
     phraseBars: 8,
-    // Zone edges on the dial (must match SVG bands)
+    // Zone edges on the dial (status colours only — never clamp sway to these)
     zoneWarnAt: 70,
     zoneOkAt: 85,
     restDeg: -48,
     sweepDeg: 96,
-    // Hold glide
-    holdAttack: 160,
+    // Hold glide — settle to true within ~400ms
+    holdAttack: 420,
+    holdDamping: 28,
   };
 
   const ZONE = {
@@ -84,19 +88,61 @@
     return { lo: CONFIG.zoneOkAt, hi: 100 };
   }
 
+  function degToAmpPct(deg) {
+    return (deg / CONFIG.sweepDeg) * 100;
+  }
+
   /**
-   * Max half-amplitude so sway stays inside the true reading's zone and
-   * never crosses into another warning/critical band. Also shrinks near 0/100.
+   * Half-amplitude in % of scale for the requested peak-to-peak degree range.
+   * Sway is allowed to cross colour zones — only physical end stops (0/100) bind it.
    */
+  function halfAmplitudePct(truePct, intensity01, audioLevel01) {
+    const hasAudio = audioLevel01 != null && audioLevel01 > 0.01;
+    let ppMin = hasAudio ? CONFIG.musicPeakToPeakDegMin : CONFIG.idlePeakToPeakDegMin;
+    let ppMax = hasAudio ? CONFIG.musicPeakToPeakDegMax : CONFIG.idlePeakToPeakDegMax;
+    // Intensity / audio level pick a point inside the band
+    const drive = hasAudio
+      ? clamp(0.35 + 0.65 * clamp(audioLevel01, 0, 1), 0, 1)
+      : clamp(0.45 + 0.55 * clamp(intensity01, 0, 1), 0, 1);
+    const peakToPeakDeg = ppMin + (ppMax - ppMin) * drive;
+    return degToAmpPct(peakToPeakDeg / 2);
+  }
+
+  /** @deprecated kept as alias for older tests — now means end-stop headroom only */
   function maxSafeAmplitude(truePct) {
-    const z = zoneForPct(truePct);
-    const b = zoneBounds(z);
-    // Stay strictly inside the open interval toward neighboring zones.
-    const edgePad = 0.35;
-    const toLo = Math.max(0, truePct - (b.lo + edgePad));
-    const toHi = Math.max(0, (b.hi - edgePad) - truePct);
-    const toEnds = Math.min(truePct, 100 - truePct);
-    return Math.max(0, Math.min(toLo, toHi, toEnds, CONFIG.maxAmplitudePct));
+    // Headroom to the nearer physical end stop (not colour-zone edges).
+    return Math.max(0, Math.min(truePct, 100 - truePct, degToAmpPct(CONFIG.musicPeakToPeakDegMax / 2 + 1)));
+  }
+
+  /**
+   * Asymmetric end-stop clamp: near 0/100 bounce mostly inward, never past stops.
+   * Returns { lo, hi } target bounds in % around truePct for a given half-amp.
+   */
+  function bounceBounds(truePct, halfAmp) {
+    const p = clamp(truePct, 0, 100);
+    let lo = p - halfAmp;
+    let hi = p + halfAmp;
+    // Physical end stops
+    if (lo < 0) {
+      hi = Math.min(100, hi + (0 - lo)); // fold excess inward
+      lo = 0;
+    }
+    if (hi > 100) {
+      lo = Math.max(0, lo - (hi - 100));
+      hi = 100;
+    }
+    // Near the top: keep a visible dip below 100 (WAN 99.8% must bounce below)
+    if (p >= 97) {
+      hi = Math.min(hi, 100);
+      lo = Math.min(lo, Math.max(0, p - Math.max(halfAmp, degToAmpPct(3))));
+      if (lo >= p) lo = Math.max(0, p - degToAmpPct(2.5));
+    }
+    // Near the bottom: bounce mostly above 0
+    if (p <= 3) {
+      lo = Math.max(lo, 0);
+      hi = Math.max(hi, Math.min(100, p + Math.max(halfAmp, degToAmpPct(3))));
+    }
+    return { lo: clamp(lo, 0, 100), hi: clamp(hi, 0, 100) };
   }
 
   /**
@@ -135,15 +181,19 @@
     return clamp(env, 0, 1.8);
   }
 
-  function springStep(pos, vel, target, dt, rising) {
-    const k = rising ? CONFIG.attack : CONFIG.release;
-    const acc = (k * (target - pos) - CONFIG.damping * vel) / CONFIG.mass;
+  function springStep(pos, vel, target, dt, rising, opts) {
+    opts = opts || {};
+    const k = opts.stiffness != null
+      ? opts.stiffness
+      : (rising ? CONFIG.attack : CONFIG.release);
+    const damp = opts.damping != null ? opts.damping : CONFIG.damping;
+    const acc = (k * (target - pos) - damp * vel) / CONFIG.mass;
     const v2 = vel + acc * dt;
     const p2 = pos + v2 * dt;
     return { pos: p2, vel: v2 };
   }
 
-  function integrateNeedle(state, targetPct, dtSec) {
+  function integrateNeedle(state, targetPct, dtSec, opts) {
     let dt = clamp(dtSec, 0, CONFIG.maxDtSec);
     let pos = state.posPct;
     let vel = state.velPct;
@@ -151,7 +201,7 @@
     while (dt > 1e-6) {
       const h = Math.min(step, dt);
       const rising = targetPct >= pos || (targetPct > pos - 0.01 && vel >= 0);
-      const next = springStep(pos, vel, targetPct, h, rising);
+      const next = springStep(pos, vel, targetPct, h, rising, opts);
       pos = next.pos;
       vel = next.vel;
       dt -= h;
@@ -188,13 +238,8 @@
   }
 
   function amplitudeFor(truePct, intensity01, audioLevel01) {
-    const safe = maxSafeAmplitude(truePct);
-    if (safe <= 0) return 0;
-    const base = intensity01 > 0.02
-      ? CONFIG.idleAmplitudePct + (CONFIG.maxAmplitudePct - CONFIG.idleAmplitudePct) * intensity01
-      : CONFIG.idleAmplitudePct;
-    const audio = audioLevel01 != null ? CONFIG.idleAmplitudePct + (CONFIG.maxAmplitudePct - CONFIG.idleAmplitudePct) * clamp(audioLevel01, 0, 1) : base;
-    return Math.min(safe, audioLevel01 != null ? audio : base);
+    // Every meter with data gets a visible bounce; intensity/audio only widen it.
+    return halfAmplitudePct(truePct, intensity01, audioLevel01);
   }
 
   function createEngine(opts) {
@@ -278,7 +323,17 @@
           return;
         }
         if (!animate || !meterOnscreen(m.wrap || m.el)) {
-          // Freeze in place (keep velocity for smooth resume)
+          // Off-screen / paused: still settle toward the true reading so meters
+          // (e.g. Protect Cameras below the fold) are not left parked at rest (-48°).
+          // Bounce resumes when the meter is on-screen again.
+          if (!m.parked && Math.abs(m.posPct - m.truePct) > 0.35) {
+            integrateNeedle(m, m.truePct, dt, {
+              stiffness: CONFIG.holdAttack,
+              damping: CONFIG.holdDamping,
+            });
+            m.posPct = clamp(m.posPct, 0, 100);
+            applyTransform(m);
+          }
           return;
         }
 
@@ -288,35 +343,41 @@
           if (audioLevels && audioLevels.length && m.bandIndex != null) {
             level = audioLevels[m.bandIndex % audioLevels.length];
           }
+          const amp = amplitudeFor(m.truePct, m.intensity, level);
+          const bounds = bounceBounds(m.truePct, amp);
           if (level != null && level > 0.01) {
-            const amp = amplitudeFor(m.truePct, m.intensity, level);
-            // Audio peaks push above centre; release falls back (VU-like)
-            target = m.truePct + amp * (level * 2 - 0.35);
+            // Real audio: peaks push toward the high side of the bounce window
+            const signed = (level * 2 - 0.55);
+            target = m.truePct + amp * signed;
           } else {
-            const env = musicEnvelope(musicTime, m.channel, m.intensity);
-            const amp = amplitudeFor(m.truePct, m.intensity, null);
-            // Signed swing: envelope modulates a bipolar beat shape
+            // Idle synthetic envelope — per-channel phase so needles are not in sync.
+            // Keep nearly full ±amp swing so peak-to-peak lands in the configured
+            // 5–8° (idle) / 8–14° (music) band; envelope only adds accent, not depth.
+            const env = musicEnvelope(musicTime, m.channel, Math.max(0.35, m.intensity));
             const beatSec = 60 / CONFIG.tempoBpm;
-            const phase = (musicTime / beatSec + m.channel * 0.17) % 1;
-            const bipolar = phase < 0.18 ? (1 - phase / 0.18) : -(phase - 0.18) / 0.82 * 0.35;
-            target = m.truePct + amp * env * bipolar;
+            const phase = (musicTime / beatSec + m.channel * 0.31 + m.channel * 0.07) % 1;
+            const bipolar = Math.sin(phase * Math.PI * 2) * 0.92
+              + Math.sin(phase * Math.PI * 4 + m.channel) * 0.08;
+            const accent = 0.88 + 0.12 * clamp(env / 1.6, 0, 1);
+            target = m.truePct + amp * bipolar * accent;
           }
-          const safe = maxSafeAmplitude(m.truePct);
-          target = clamp(target, m.truePct - safe, m.truePct + safe);
-          target = clamp(target, 0, 100);
-          // Never leave the true zone
-          const z = zoneForPct(m.truePct);
-          const b = zoneBounds(z);
-          target = clamp(target, b.lo + 0.05, b.hi - 0.05);
+          target = clamp(target, bounds.lo, bounds.hi);
+          // Same stiffness both ways so decorative bounce reaches the band within
+          // a beat (slow release left WAN near 100% almost still). Damping keeps
+          // per-frame steps under ~1.5° at 60fps.
+          integrateNeedle(m, target, dt, {
+            stiffness: 160,
+            damping: 22,
+          });
         } else {
-          target = m.truePct;
+          // Hold: ease to exact true value (~400ms) with stronger spring
+          integrateNeedle(m, m.truePct, dt, {
+            stiffness: CONFIG.holdAttack,
+            damping: CONFIG.holdDamping,
+          });
         }
-
-        integrateNeedle(m, target, dt);
-        // Soft clamp display inside zone
-        const z = zoneForPct(m.truePct);
-        const b = zoneBounds(z);
-        m.posPct = clamp(m.posPct, b.lo, b.hi);
+        // Physical end stops only — colour zones do not clamp the needle
+        m.posPct = clamp(m.posPct, 0, 100);
         applyTransform(m);
       });
 
@@ -479,6 +540,8 @@
       pctToDeg,
       zoneForPct,
       maxSafeAmplitude,
+      bounceBounds,
+      halfAmplitudePct,
       musicEnvelope,
       integrateNeedle,
       intensityFromSignal,
@@ -496,6 +559,8 @@
     zoneForPct,
     zoneBounds,
     maxSafeAmplitude,
+    bounceBounds,
+    halfAmplitudePct,
     musicEnvelope,
     integrateNeedle,
     springStep,

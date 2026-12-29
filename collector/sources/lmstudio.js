@@ -7,7 +7,7 @@ const { httpGetJson, isLocalHttps } = require('../http');
 
 function lmStudioStatus(cfg) {
   if (!cfg.lmStudioBaseUrl) {
-    return { configured: false, available: false, reason: 'LM_STUDIO_BASE_URL is not set' };
+    return { configured: false, available: false, reason: 'Local model speed tests are optional and not configured on this host.' };
   }
   return { configured: true, available: true, baseUrl: cfg.lmStudioBaseUrl };
 }

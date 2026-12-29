@@ -1,5 +1,6 @@
 /**
- * Browser checks for HiFi VU needles: centre, hold, park, reduced motion, frame cost.
+ * Browser checks for HiFi VU needles: bounce ranges, hold, park, reduced motion,
+ * frame cost, and Protect Cameras meter (must not stay parked at rest).
  */
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -20,6 +21,50 @@ function assert(cond, msg) {
 
 async function settle(page, ms = 400) { await page.waitForTimeout(ms); }
 
+function parseDeg(transform) {
+  const m = /rotate\(([-\d.]+)deg\)/.exec(String(transform || ''));
+  return m ? Number(m[1]) : null;
+}
+
+async function sampleNeedle(page, meterId, ms, interval = 50) {
+  return page.evaluate(async ({ id, ms, interval }) => {
+    const n = document.querySelector('.vu-needle[data-meter-id="' + id + '"]');
+    const eng = window.__unifiVuEngine;
+    const samples = [];
+    const t0 = performance.now();
+    while (performance.now() - t0 < ms) {
+      const m = eng && eng._meters && eng._meters.get(id);
+      const tr = n && n.style.transform;
+      const degMatch = /rotate\(([-\d.]+)deg\)/.exec(String(tr || ''));
+      samples.push({
+        t: performance.now() - t0,
+        deg: degMatch ? Number(degMatch[1]) : null,
+        posPct: m ? m.posPct : null,
+        truePct: m ? m.truePct : null,
+      });
+      await new Promise((r) => setTimeout(r, interval));
+    }
+    return samples;
+  }, { id: meterId, ms, interval });
+}
+
+function analyzeSamples(samples, label) {
+  const degs = samples.map((s) => s.deg).filter((d) => d != null && Number.isFinite(d));
+  assert(degs.length > 20, label + ' collected needle samples');
+  if (degs.length < 2) return { peakToPeak: 0, maxStep: 0 };
+  let min = degs[0];
+  let max = degs[0];
+  let maxStep = 0;
+  for (let i = 0; i < degs.length; i++) {
+    min = Math.min(min, degs[i]);
+    max = Math.max(max, degs[i]);
+    if (i > 0) maxStep = Math.max(maxStep, Math.abs(degs[i] - degs[i - 1]));
+  }
+  const peakToPeak = max - min;
+  console.log('bounce', label, 'pp=', peakToPeak.toFixed(2), 'deg maxStep=', maxStep.toFixed(3), 'range', min.toFixed(2), '..', max.toFixed(2));
+  return { peakToPeak, maxStep, min, max, degs };
+}
+
 async function measure(browser, viewport, label) {
   const page = await browser.newPage({
     viewport,
@@ -27,11 +72,9 @@ async function measure(browser, viewport, label) {
   });
   await page.goto(`${BASE}/?skin=hifi&demo=1`, { waitUntil: 'networkidle', timeout: 60000 });
   await page.waitForSelector('.vu-needle[data-meter-id="wan"]', { timeout: 30000 });
-  await settle(page, 1200);
+  await settle(page, 800);
 
   const centre = await page.evaluate(() => {
-    const eng = window.UniFiVuNeedles && document.querySelector('.vu-needle[data-meter-id="wan"]');
-    // Read engine state via transform vs data-deg true mark
     const mark = document.querySelector('.vu-true-mark[data-meter-id="wan"]');
     const needle = document.querySelector('.vu-needle[data-meter-id="wan"]');
     const readout = document.querySelector('[data-gauge="wan"] .vu-readout-val');
@@ -44,25 +87,74 @@ async function measure(browser, viewport, label) {
   assert(centre.hasMark, label + ' true-reading mark present');
   assert(!!centre.readout && centre.readout !== '', label + ' printed readout present');
 
-  // Hold on hover — needle should approach true deg and stay
-  await page.locator('[data-gauge="wan"]').hover();
+  // Idle bounce ~8s on a mid-scale meter (sites) for the full 5–8° band,
+  // plus WAN near 100% must still dip visibly below the end stop.
+  await page.locator('#gauge-grid').scrollIntoViewIfNeeded();
+  const idleSites = analyzeSamples(await sampleNeedle(page, 'sites', 8000, 40), label + ' idle sites');
+  assert(idleSites.peakToPeak >= 5 && idleSites.peakToPeak <= 11, label + ' idle sites peak-to-peak ~5–8° (got ' + idleSites.peakToPeak.toFixed(2) + ')');
+  assert(idleSites.maxStep < 1.5, label + ' idle sites step < 1.5° (got ' + idleSites.maxStep.toFixed(3) + ')');
+  const idleWan = analyzeSamples(await sampleNeedle(page, 'wan', 4000, 40), label + ' idle wan');
+  // Near the 100% end stop only the inward half of the band is available.
+  assert(idleWan.peakToPeak >= 2.2 && idleWan.peakToPeak <= 11, label + ' idle wan still bounces near 100% (got ' + idleWan.peakToPeak.toFixed(2) + ')');
+  assert(idleWan.min < 47.2, label + ' wan dips below the end-stop (min=' + idleWan.min.toFixed(2) + ')');
+  assert(idleWan.max < 48.05, label + ' wan does not past end stop');
+
+  // Hold on hover — needle should approach true deg and stay (±0.2°)
+  await page.locator('[data-gauge="sites"]').hover();
   await settle(page, 900);
   const held = await page.evaluate(() => {
-    const api = window.UniFiVuNeedles;
-    // Engine is inside app closure; approximate via transform stability
-    const n = document.querySelector('.vu-needle[data-meter-id="wan"]');
+    const eng = window.__unifiVuEngine;
+    const m = eng && eng._meters && eng._meters.get('sites');
+    const n = document.querySelector('.vu-needle[data-meter-id="sites"]');
     const t1 = n.style.transform;
+    const pos1 = m && m.posPct;
+    const truePct = m && m.truePct;
     return new Promise((resolve) => {
       setTimeout(() => {
         const t2 = n.style.transform;
-        resolve({ t1, t2, stable: t1 === t2 });
-      }, 400);
+        const pos2 = m && m.posPct;
+        resolve({
+          t1, t2,
+          stable: t1 === t2,
+          nearTrue: m && Math.abs(pos2 - truePct) < 0.25,
+          holdDelta: m ? Math.abs(pos2 - pos1) : null,
+          truePct, pos2,
+        });
+      }, 450);
     });
   });
-  assert(held.stable, label + ' hold keeps needle still');
+  assert(held.stable || (held.holdDelta != null && held.holdDelta < 0.2), label + ' hold keeps needle still (±0.2°)');
+  assert(held.nearTrue, label + ' hold settles near true value');
 
   await page.mouse.move(0, 0);
-  await settle(page, 600);
+  await settle(page, 400);
+
+  // Protect Cameras must leave rest (-48°) and track ~true value even after scroll
+  const cam = page.locator('.vu-needle[data-meter-id="cameras"]');
+  if (await cam.count()) {
+    await cam.scrollIntoViewIfNeeded();
+    await settle(page, 1200);
+    const camState = await page.evaluate(() => {
+      const eng = window.__unifiVuEngine;
+      const m = eng && eng._meters && eng._meters.get('cameras');
+      const n = document.querySelector('.vu-needle[data-meter-id="cameras"]');
+      const degMatch = /rotate\(([-\d.]+)deg\)/.exec(String((n && n.style.transform) || ''));
+      return {
+        truePct: m && m.truePct,
+        posPct: m && m.posPct,
+        deg: degMatch ? Number(degMatch[1]) : null,
+        parked: m && m.parked,
+      };
+    });
+    assert(camState.truePct != null && camState.truePct > 10, label + ' cameras has a non-trivial true value');
+    assert(!camState.parked, label + ' cameras not parked');
+    assert(camState.deg != null && camState.deg > -40, label + ' cameras left rest (-48°) (deg=' + camState.deg + ')');
+    assert(Math.abs(camState.posPct - camState.truePct) < 12, label + ' cameras near true value');
+    const camBounce = analyzeSamples(await sampleNeedle(page, 'cameras', 4000, 40), label + ' cameras bounce');
+    assert(camBounce.peakToPeak >= 3.5, label + ' cameras bounces (pp=' + camBounce.peakToPeak.toFixed(2) + ')');
+  } else {
+    console.log('skip: cameras meter not in DOM for', label);
+  }
 
   // Frame cost = work inside the shared needle rAF (not vsync period)
   const cost = await page.evaluate(async () => {
@@ -103,22 +195,19 @@ async function reducedMotion(browser) {
   await page.close();
 }
 
-async function recordIdle(browser) {
+async function recordVideo(browser, name, interact) {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
     recordVideo: { dir: OUT, size: { width: 1440, height: 900 } },
   });
   await page.goto(`${BASE}/?skin=hifi&demo=1`, { waitUntil: 'networkidle', timeout: 60000 });
   await page.waitForSelector('.vu-needle');
-  // Scroll gauges into view and idle ~10s for bounce
   await page.locator('#gauge-grid').scrollIntoViewIfNeeded();
-  await settle(page, 10500);
-  // Nudge a refresh to show value change without reset-to-zero
-  await page.locator('#refresh-btn').click();
-  await settle(page, 2500);
+  if (interact) await interact(page);
+  else await settle(page, 10500);
   const videoPath = await page.video().path();
   await page.close();
-  const dest = path.join(OUT, 'hifi-vu-needles-idle.webm');
+  const dest = path.join(OUT, name);
   try {
     fs.renameSync(videoPath, dest);
   } catch {
@@ -128,6 +217,7 @@ async function recordIdle(browser) {
 }
 
 async function main() {
+  fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({
     executablePath: CHROME,
     headless: true,
@@ -137,7 +227,19 @@ async function main() {
     await measure(browser, { width: 1440, height: 900 }, 'desktop');
     await measure(browser, { width: 390, height: 664 }, 'mobile');
     await reducedMotion(browser);
-    await recordIdle(browser);
+    await recordVideo(browser, 'hifi-vu-needles-idle.webm');
+    await recordVideo(browser, 'hifi-vu-needles-hover.webm', async (page) => {
+      await settle(page, 2000);
+      await page.locator('[data-gauge="wan"]').hover();
+      await settle(page, 2500);
+      await page.mouse.move(0, 0);
+      await settle(page, 2000);
+      const cam = page.locator('.vu-needle[data-meter-id="cameras"]');
+      if (await cam.count()) {
+        await cam.scrollIntoViewIfNeeded();
+        await settle(page, 3500);
+      }
+    });
   } finally {
     await browser.close();
   }

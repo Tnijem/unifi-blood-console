@@ -57,7 +57,7 @@ function loadDemoFixture(cfg) {
     traffic: { sites: [], devices: [] },
     agents: { source: 'demo', items: [] },
     activity: { events: [] },
-    lmstudio: { configured: false, reason: 'LM Studio is not used in demo mode' },
+    lmstudio: { configured: false, reason: 'Local model speed tests are optional and not configured in demo mode.' },
   });
 }
 

@@ -307,6 +307,14 @@ html[data-skin="robbie"] body {
   letter-spacing: 0.04em;
 }
 [data-skin="robbie"] .section-sub { color: var(--text-muted); }
+/* Keep section headings from touching the cards above them */
+[data-skin="robbie"] #view-devices > section + section {
+  margin-top: 20px;
+}
+[data-skin="robbie"] #view-devices > section .section-head {
+  margin-top: 4px;
+  margin-bottom: 12px;
+}
 
 [data-skin="robbie"] .s-dot.ok { background: var(--status-ok); }
 [data-skin="robbie"] .s-dot.warn { background: var(--status-warn); }

@@ -192,9 +192,7 @@
         parts.push('<span class="hifi-credit-license">' + licenseName + '</span>');
       }
     }
-    if (changeNote) {
-      parts.push('<span class="hifi-credit-note">' + changeNote + '</span>');
-    }
+    // change_note stays out of the one-line credit — details live in the tooltip.
     if (!parts.length) {
       el.hidden = true;
       el.innerHTML = '';
@@ -202,14 +200,15 @@
       return;
     }
     el.innerHTML = parts.join('<span class="hifi-credit-sep" aria-hidden="true"> · </span>');
-    // Plain-text title so truncated credit stays reachable on hover / a11y.
-    const plain = [
+    // One-line credit: title · artist · source/license. Processing note in tooltip only.
+    const tipParts = [
       credit.title,
       credit.artist ? ('by ' + credit.artist) : '',
+      credit.source || '',
       credit.licenseName || credit.license_note || '',
       credit.changeNote || credit.change_note || ''
-    ].filter(Boolean).join(' · ');
-    if (plain) el.setAttribute('title', plain);
+    ].filter(Boolean);
+    if (tipParts.length) el.setAttribute('title', tipParts.join(' · '));
     else el.removeAttribute('title');
     el.hidden = false;
   }

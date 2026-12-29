@@ -8,16 +8,50 @@ function truthy(v) {
   return s === '1' || s === 'true' || s === 'yes';
 }
 
+function credentialCandidates(env, explicitFile, credentialNames) {
+  const out = [];
+  const file = String(explicitFile || '').trim();
+  if (file) out.push(file);
+  const credDir = String(env.CREDENTIALS_DIRECTORY || '').trim();
+  if (credDir) {
+    (credentialNames || []).forEach((name) => {
+      out.push(path.join(credDir, name));
+    });
+  }
+  return out;
+}
+
+function readKeyFile(paths) {
+  for (const file of paths || []) {
+    if (!file) continue;
+    try {
+      const v = fs.readFileSync(file, 'utf8').trim();
+      if (v) return v;
+    } catch {
+      /* try next */
+    }
+  }
+  return '';
+}
+
 function readProtectKey(env) {
   const direct = String(env.UNIFI_PROTECT_API_KEY || '').trim();
   if (direct) return direct;
-  const file = String(env.UNIFI_PROTECT_API_KEY_FILE || '').trim();
-  if (!file) return '';
-  try {
-    return fs.readFileSync(file, 'utf8').trim();
-  } catch {
-    return '';
-  }
+  return readKeyFile(credentialCandidates(
+    env,
+    env.UNIFI_PROTECT_API_KEY_FILE,
+    ['unifi_protect_api_key', 'UNIFI_PROTECT_API_KEY']
+  ));
+}
+
+function readSmKey(env) {
+  const direct = String(env.UNIFI_SM_API_KEY || '').trim();
+  if (direct) return direct;
+  return readKeyFile(credentialCandidates(
+    env,
+    env.UNIFI_SM_API_KEY_FILE,
+    ['unifi_sm_api_key', 'UNIFI_SM_API_KEY']
+  ));
 }
 
 const DEFAULT_LOGOUT_URL = 'https://auth.nijemtech.com/logout';
@@ -338,7 +372,7 @@ function loadConfig(env) {
     logoutUrl: resolveLogoutUrl(env.LOGOUT_URL),
     hifiMusicDir,
     hifiMusic,
-    smApiKey: String(env.UNIFI_SM_API_KEY || '').trim(),
+    smApiKey: readSmKey(env),
     protectBaseUrl: String(env.UNIFI_PROTECT_BASE_URL || '').trim().replace(/\/$/, ''),
     protectApiKey: readProtectKey(env),
     accessBaseUrl: String(env.UNIFI_ACCESS_BASE_URL || '').trim().replace(/\/$/, ''),
@@ -352,7 +386,10 @@ function loadConfig(env) {
     lmStudioBaseUrl: String(env.LM_STUDIO_BASE_URL || '').trim().replace(/\/$/, ''),
     dataDir: path.resolve(dataDir),
     snapshotsDir: path.resolve(dataDir, 'snapshots'),
-    fixturesPath: path.resolve(__dirname, '..', 'fixtures', 'demo-full.json'),
+    fixturesPath: path.resolve(
+      String(env.UNIFI_FIXTURES_PATH || '').trim() ||
+      path.join(__dirname, '..', 'fixtures', 'demo-full.json')
+    ),
     demoOverviewPath: path.resolve(webDir, 'demo-overview.json'),
   };
 }
@@ -369,6 +406,8 @@ module.exports = {
   resolveHifiPlaylistTracks,
   resolveHifiPlaylistOrder,
   isSafeHifiTrackSlug,
+  readProtectKey,
+  readSmKey,
   HIFI_MUSIC_NAMES,
   HIFI_MUSIC_EXTS,
   HIFI_TRACK_SLUG_RE,

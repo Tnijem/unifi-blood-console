@@ -415,7 +415,7 @@ async function handleApi(state, req, res, url, headOnly) {
   if (p === '/api/lmstudio/models') {
     if (cfg.demoMode) {
       const payload = await refreshPayload(state, false);
-      const body = payload.lmstudio || { configured: false, reason: 'LM Studio is not used in demo mode' };
+      const body = payload.lmstudio || { configured: false, reason: 'Local model speed tests are optional and not configured in demo mode.' };
       sendJson(res, 200, masked(body), jsonHeaders(true), headOnly);
       return;
     }

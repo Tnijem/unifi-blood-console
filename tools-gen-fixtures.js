@@ -74,7 +74,7 @@ function main() {
       rxBytes: 9123456789,
       txBytes: 3123456789,
       metrics: {
-        cpu: metric(18, 'CPU metric not present on this Tailscale peer'),
+        cpu: metric(18, 'CPU metrics are not present on this Tailscale peer'),
         ram: metric(42, 'RAM metric not present on this Tailscale peer'),
         storage: metric(61, 'Storage metric not present on this Tailscale peer'),
         uptimeSec: metric(864000, 'Uptime metric not present on this Tailscale peer'),
@@ -91,7 +91,7 @@ function main() {
       rxBytes: 2234567890,
       txBytes: 1234567890,
       metrics: {
-        cpu: metric(9, 'CPU metric not present on this Tailscale peer'),
+        cpu: metric(9, 'CPU metrics are not present on this Tailscale peer'),
         ram: metric(37, 'RAM metric not present on this Tailscale peer'),
         storage: metric(null, 'Storage metric not present on this Tailscale peer'),
         uptimeSec: metric(432000, 'Uptime metric not present on this Tailscale peer'),
@@ -108,7 +108,7 @@ function main() {
       rxBytes: 534567890,
       txBytes: 234567890,
       metrics: {
-        cpu: metric(null, 'CPU metric not present on this Tailscale peer'),
+        cpu: metric(null, 'CPU metrics are not present on this Tailscale peer'),
         ram: metric(null, 'RAM metric not present on this Tailscale peer'),
         storage: metric(null, 'Storage metric not present on this Tailscale peer'),
         uptimeSec: metric(null, 'Uptime metric not present on this Tailscale peer'),
@@ -125,7 +125,7 @@ function main() {
       rxBytes: 334567890,
       txBytes: 134567890,
       metrics: {
-        cpu: metric(27, 'CPU metric not present on this Tailscale peer'),
+        cpu: metric(27, 'CPU metrics are not present on this Tailscale peer'),
         ram: metric(55, 'RAM metric not present on this Tailscale peer'),
         storage: metric(73, 'Storage metric not present on this Tailscale peer'),
         uptimeSec: metric(null, 'Uptime metric not present on this Tailscale peer'),
@@ -142,7 +142,7 @@ function main() {
       rxBytes: 845678901,
       txBytes: 245678901,
       metrics: {
-        cpu: metric(12, 'CPU metric not present on this Tailscale peer'),
+        cpu: metric(12, 'CPU metrics are not present on this Tailscale peer'),
         ram: metric(48, 'RAM metric not present on this Tailscale peer'),
         storage: metric(39, 'Storage metric not present on this Tailscale peer'),
         uptimeSec: metric(128000, 'Uptime metric not present on this Tailscale peer'),
@@ -159,7 +159,7 @@ function main() {
       rxBytes: 145678901,
       txBytes: 45678901,
       metrics: {
-        cpu: metric(null, 'CPU metric not present on this Tailscale peer'),
+        cpu: metric(null, 'CPU metrics are not present on this Tailscale peer'),
         ram: metric(null, 'RAM metric not present on this Tailscale peer'),
         storage: metric(null, 'Storage metric not present on this Tailscale peer'),
         uptimeSec: metric(null, 'Uptime metric not present on this Tailscale peer'),
@@ -293,7 +293,7 @@ function main() {
     lmstudio: {
       configured: false,
       available: false,
-      reason: 'LM Studio is not used in demo mode',
+      reason: 'Local model speed tests are optional and not configured in demo mode.',
     },
   });
 
