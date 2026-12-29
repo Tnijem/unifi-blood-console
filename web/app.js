@@ -649,7 +649,8 @@
 
     const pillText = $('runtime-pill-text');
     if (pillText) {
-      pillText.textContent = 'BLOOD v' + (rt.version || '0.0.25') + ' · ' + fmtBytes(rt.binaryBytes) + ' · ' + (rt.pollMs || 0) + ' ms';
+      const ver = String(rt.version || '0.0.25').replace(/^v/i, '');
+      pillText.textContent = 'BLOOD v' + ver + ' · ' + fmtBytes(rt.binaryBytes) + ' · ' + (rt.pollMs || 0) + ' ms';
     }
     const demoOn = isDemoMode();
     const demoTag = $('demo-tag');
@@ -1207,6 +1208,7 @@
   // ---- Click-Anywhere Drill-Down Modal ----
   function openModal(opts) {
     state.modal.open = true;
+    state.modal.opener = document.activeElement;
     state.modal.title = opts.title;
     state.modal.context = opts.context || 'All Sites';
     state.modal.columns = opts.columns;
@@ -1232,6 +1234,11 @@
     $('drilldown-modal').hidden = true;
     closeModalSiteCombo(false);
     hidePopover();
+    const opener = state.modal.opener;
+    state.modal.opener = null;
+    if (opener && typeof opener.focus === 'function' && document.contains(opener)) {
+      try { opener.focus(); } catch (e) {}
+    }
   }
 
   function modalSiteOptions() {
@@ -2017,7 +2024,7 @@
 
   function layoutTopology(nodes) {
     const w = 1000;
-    const h = 540;
+    const h = 620;
     const cx = w / 2;
     const cy = h / 2 + 6;
     const placed = {};
@@ -2046,9 +2053,15 @@
         };
       });
     }
-    ring(sites.length ? sites : rest, Math.min(150, 78 + sites.length * 3), 0.74);
-    ring(gateways, Math.min(188, 108 + gateways.length * 3), 0.78);
-    ring(tails, Math.min(228, 150 + tails.length * 5), 0.84);
+    if (sites.length > 12) {
+      const mid = Math.ceil(sites.length / 2);
+      ring(sites.slice(0, mid), 128, 0.76);
+      ring(sites.slice(mid), 198, 0.78);
+    } else {
+      ring(sites.length ? sites : rest, Math.min(176, 96 + sites.length * 7), 0.8);
+    }
+    ring(gateways, Math.min(210, 120 + gateways.length * 4), 0.8);
+    ring(tails, Math.min(268, 176 + tails.length * 8), 0.86);
     if (!sites.length && rest.length) ring(rest, 120, 0.74);
     nodes.forEach((n) => {
       if (!placed[n.id]) {
@@ -2103,6 +2116,42 @@
     return synthesizeTopology();
   }
 
+  function collapseGatewayHops(nodes, links) {
+    const gwToSite = {};
+    links.forEach((l) => {
+      const srcGw = String(l.source).indexOf('gw:') === 0;
+      const dstGw = String(l.target).indexOf('gw:') === 0;
+      const srcSite = String(l.source).indexOf('site:') === 0;
+      const dstSite = String(l.target).indexOf('site:') === 0;
+      if (srcGw && dstSite) gwToSite[l.source] = l.target;
+      if (dstGw && srcSite) gwToSite[l.target] = l.source;
+    });
+    if (!Object.keys(gwToSite).length) return { nodes, links };
+    const hub = nodes.find((n) => n.id === 'tailnet-hub' || n.id === 'wan-hub' || n.kind === 'wan');
+    const hubId = hub ? hub.id : '';
+    const keep = nodes.filter((n) => n.kind !== 'gateway');
+    const remap = (id) => gwToSite[id] || id;
+    const out = [];
+    const seen = new Set();
+    links.forEach((l) => {
+      let source = remap(l.source);
+      let target = remap(l.target);
+      if (l.kind.indexOf('wan') >= 0 && hubId && (String(l.source).indexOf('gw:') === 0 || String(l.target).indexOf('gw:') === 0)) {
+        const siteEnd = String(l.source).indexOf('site:') === 0 ? l.source : (String(l.target).indexOf('site:') === 0 ? l.target : '');
+        if (siteEnd) {
+          source = hubId;
+          target = siteEnd;
+        }
+      }
+      if (!source || !target || source === target) return;
+      const key = source + '>' + target + '>' + l.kind;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(Object.assign({}, l, { source, target }));
+    });
+    return { nodes: keep, links: out };
+  }
+
   function renderTopology() {
     const host = $('topology-map');
     const sub = $('topology-summary-sub');
@@ -2121,25 +2170,29 @@
       return;
     }
 
-    const nodes = asArray(graph.nodes).map((n, i) => ({
+    let nodes = asArray(graph.nodes).map((n, i) => ({
       id: String(n.id || n.name || ('node-' + i)),
       name: n.name || n.label || n.id || 'Node',
       kind: String(n.kind || n.type || 'site').toLowerCase(),
       status: n.status || (nodeOnline(n) ? 'online' : 'offline'),
       online: nodeOnline(n),
       hostId: n.hostId || n.siteId || '',
-      site: n.site || n.name,
+      site: n.site || n.label || n.name,
       raw: n
     }));
-    const idSet = new Set(nodes.map((n) => n.id));
-    const links = asArray(graph.links).map((l, i) => ({
+    let links = asArray(graph.links).map((l, i) => ({
       id: String(l.id || ('link-' + i)),
       source: String(l.source || l.from || l.a || ''),
       target: String(l.target || l.to || l.b || ''),
       kind: String(l.kind || l.type || 'wan').toLowerCase(),
       bytesPerSec: numOrNull(l.bytesPerSec ?? l.bps ?? l.rate) || 0,
       status: String(l.status || 'up').toLowerCase()
-    })).filter((l) => idSet.has(l.source) && idSet.has(l.target));
+    }));
+    const collapsed = collapseGatewayHops(nodes, links);
+    nodes = collapsed.nodes;
+    links = collapsed.links;
+    const idSet = new Set(nodes.map((n) => n.id));
+    links = links.filter((l) => idSet.has(l.source) && idSet.has(l.target));
 
     const layout = layoutTopology(nodes);
     const reduced = prefersReducedMotion();
@@ -2174,11 +2227,17 @@
       const sev = n.online ? nodeSev(n.raw) : 'crit';
       const hub = n.kind === 'wan' || n.id === layout.hubId || n.id === 'tailnet-hub';
       const showLabel = hub || n.kind !== 'gateway' || nodes.length <= 16;
+      const left = p.x < layout.width / 2 - 24;
+      const right = p.x > layout.width / 2 + 24;
+      const anchor = hub ? 'middle' : (left ? 'end' : right ? 'start' : 'middle');
+      const lx = hub ? p.x : (left ? p.x - 16 : right ? p.x + 16 : p.x);
+      const labelY = hub ? (p.y - 22) : (p.y + 28);
+      const kindY = hub ? (p.y - 10) : (p.y + 40);
       parts.push(
         '<g class="topology-node' + (hub ? ' topology-hub' : '') + (n.online ? ' ' + sev : ' offline crit') + '" tabindex="0" role="button" data-node-id="' + esc(n.id) + '" aria-label="' + esc(n.name + ', ' + (n.online ? 'online' : 'offline')) + '">' +
           '<circle class="topology-node-disk" cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (hub ? 16 : (n.kind === 'gateway' ? 8 : 12)) + '" />' +
-          (showLabel ? '<text class="topology-node-label" text-anchor="middle" x="' + p.x.toFixed(1) + '" y="' + (p.y + (hub ? 32 : 28)).toFixed(1) + '">' + esc(n.name.length > 16 ? n.name.slice(0, 15) + '…' : n.name) + '</text>' : '') +
-          (showLabel ? '<text class="topology-node-kind" text-anchor="middle" x="' + p.x.toFixed(1) + '" y="' + (p.y + (hub ? 44 : 40)).toFixed(1) + '">' + esc(n.kind) + '</text>' : '') +
+          (showLabel ? '<text class="topology-node-label" text-anchor="' + anchor + '" x="' + lx.toFixed(1) + '" y="' + labelY.toFixed(1) + '">' + esc(n.name.length > 16 ? n.name.slice(0, 15) + '…' : n.name) + '</text>' : '') +
+          (showLabel ? '<text class="topology-node-kind" text-anchor="' + anchor + '" x="' + lx.toFixed(1) + '" y="' + kindY.toFixed(1) + '">' + esc(n.kind) + '</text>' : '') +
         '</g>'
       );
     });
@@ -2778,7 +2837,7 @@
         title: e.title || e.summary || e.name || e.kind || 'Event',
         detail: e.detail || e.message || e.body || '',
         site: e.site || e.source || e.kind || '',
-        sev: sevRaw ? sev : (/offline|fail|error/i.test(String(e.summary || e.title || e.detail || '')) ? 'crit' : (String(e.kind || '') === 'wan' ? 'warn' : 'ok'))
+        sev: sevRaw ? sev : (/offline|fail|error|disconnect/i.test(String(e.summary || e.title || e.detail || '')) ? 'crit' : (String(e.kind || '') === 'wan' ? 'warn' : 'ok'))
       };
     }).sort((a, b) => {
       const ta = new Date(typeof a.ts === 'number' ? a.ts * 1000 : a.ts).getTime() || 0;
