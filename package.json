@@ -18,7 +18,6 @@
     "test:topology-dom": "node test/topology-dom.mjs",
     "test:layout-dom": "node test/layout-dom.mjs",
     "test:toolbar-dom": "node test/toolbar-dom.mjs",
-    "gen:fixtures:large": "node tools-gen-fixture-large.js",
     "lint": "node --check server/index.js && node --check collector/collect.js && node --check web/app.js && node --check web/vu-needles.js && node --check web/hifi-music.js && node --check web/skins.js",
     "test:screenshots": "node test/screenshots.mjs"
   },
