@@ -434,14 +434,15 @@
       ? ('Stopping updates — ' + (job.siteName || 'devices'))
       : ('Updating ' + (job.siteName || 'devices')));
     renderJobBody(job);
+    const hasUnknown = !!(job.items && job.items.some((i) => i.status === 'unknown'));
     setFoot(
       '<button type="button" class="btn btn-ghost" data-fw="cancel">Close</button>' +
       (job.status === 'running'
         ? '<button type="button" class="btn btn-ghost" data-fw="stop">Stop remaining</button>'
         : '') +
-      (job.items && job.items.some((i) => i.status === 'unknown')
+      (hasUnknown
         ? '<button type="button" class="btn btn-ghost" data-fw="recheck">Check again</button>' +
-          '<button type="button" class="btn" data-fw="dismiss">I checked UniFi</button>'
+          '<button type="button" class="btn" data-fw="dismiss" disabled aria-disabled="true">Dismiss after UniFi check</button>'
         : '')
     );
     openModal();
@@ -461,6 +462,17 @@
         '<p class="firmware-warn">' +
           esc(job.warning || 'A device may already have received the update command; job is stopping, not stopped.') +
         '</p>' +
+        '</div>';
+    }
+    const hasUnknown = (job.items || []).some((it) => it.status === 'unknown');
+    if (hasUnknown) {
+      html += '<div class="firmware-dismiss-warn" role="status">' +
+        '<p class="firmware-warn"><strong>Check UniFi before dismissing</strong></p>' +
+        '<p class="firmware-warn">A timed-out or interrupted update may still reach the device after this job ends. Confirm the device state in UniFi before releasing the console.</p>' +
+        '<label class="firmware-ack">' +
+          '<input type="checkbox" data-fw="ack-unknown" />' +
+          '<span>I checked UniFi and understand a timed-out update may still apply</span>' +
+        '</label>' +
         '</div>';
     }
     html += '<ul class="firmware-job-items">';
@@ -680,10 +692,33 @@
       apiPost('/api/firmware/jobs/' + encodeURIComponent(activeJobId) + '/recheck', {}).then(showProgress).catch(() => {});
       return;
     }
+    if (t.getAttribute('data-fw') === 'ack-unknown') {
+      const root = $('firmware-update-modal');
+      const box = t;
+      const footBtn = root && root.querySelector('[data-fw="dismiss"]');
+      if (box && footBtn) {
+        setTimeout(() => {
+          if (box.checked) {
+            footBtn.removeAttribute('disabled');
+            footBtn.setAttribute('aria-disabled', 'false');
+          } else {
+            footBtn.setAttribute('disabled', 'disabled');
+            footBtn.setAttribute('aria-disabled', 'true');
+          }
+        }, 0);
+      }
+      return;
+    }
     if (t.getAttribute('data-fw') === 'dismiss' && activeJobId) {
       ev.preventDefault();
-      apiPost('/api/firmware/jobs/' + encodeURIComponent(activeJobId) + '/dismiss', { confirmCheckedUniFi: true })
-        .then(showProgress).catch(() => {});
+      if (t.getAttribute('disabled') != null || t.getAttribute('aria-disabled') === 'true') return;
+      const root = $('firmware-update-modal');
+      const ack = root && root.querySelector('[data-fw="ack-unknown"]');
+      if (ack && !ack.checked) return;
+      apiPost('/api/firmware/jobs/' + encodeURIComponent(activeJobId) + '/dismiss', {
+        confirmCheckedUniFi: true,
+        acknowledgeUnknownMayStillApply: true,
+      }).then(showProgress).catch(() => {});
       return;
     }
     const action = t.getAttribute('data-fw-action');

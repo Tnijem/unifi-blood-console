@@ -194,10 +194,37 @@ async function sendUpgradeCommand(cfg, params, transport, opts) {
     return { ok: false, accepted: false, failed: true, unknown: false, reason: 'invalid site reference' };
   }
   const url = connectorBase(cfg, hostId) + '/api/s/' + encodeURIComponent(internalReference) + '/cmd/devmgr';
+  const signal = opts && opts.signal;
+  if (signal && signal.aborted) {
+    return {
+      ok: false,
+      accepted: false,
+      failed: false,
+      unknown: true,
+      reason: 'send timed out',
+      timedOut: true,
+      aborted: true,
+      status: null,
+      metaRc: null,
+    };
+  }
   let res;
   try {
-    res = await t.postJson(url, hdrs, { cmd: 'upgrade', mac: mac }, 25000);
+    res = await t.postJson(url, hdrs, { cmd: 'upgrade', mac: mac }, 25000, signal);
   } catch (err) {
+    if (signal && signal.aborted) {
+      return {
+        ok: false,
+        accepted: false,
+        failed: false,
+        unknown: true,
+        reason: 'send timed out',
+        timedOut: true,
+        aborted: true,
+        status: null,
+        metaRc: null,
+      };
+    }
     return {
       ok: false,
       accepted: false,

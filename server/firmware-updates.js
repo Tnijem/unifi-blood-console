@@ -298,11 +298,48 @@ function createFirmwareUpdates(deps) {
     if (memoryAudit.length > 80) memoryAudit.length = 80;
   }
 
-  function sendWithHardTimeout(params) {
+  /**
+   * Race the upgrade request against a hard timeout.
+   * On timeout: abort the underlying request (best effort) but do NOT treat
+   * abort as proof UniFi did not receive it — outcome stays unknown.
+   * whenSettled resolves only after the real request promise finishes, so the
+   * worker stamp can stay until then.
+   */
+  function beginSendWithHardTimeout(params) {
     const timeoutMs = sendTimeoutMs;
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
     let timer = null;
-    const timed = new Promise((resolve) => {
+    let timedOut = false;
+
+    const requestPromise = Promise.resolve()
+      .then(() => unifi.sendUpgradeCommand(cfg, params, deps.transport, {
+        signal: ac ? ac.signal : undefined,
+      }))
+      .catch((err) => {
+        if (timedOut || (err && (err.name === 'AbortError' || err.code === 'ABORT_ERR'))) {
+          return {
+            ok: false,
+            accepted: false,
+            failed: false,
+            unknown: true,
+            reason: 'send timed out',
+            timedOut: true,
+            aborted: true,
+          };
+        }
+        return {
+          ok: false,
+          accepted: false,
+          failed: false,
+          unknown: true,
+          reason: 'request failed',
+        };
+      });
+
+    const outcome = new Promise((resolve) => {
       timer = setTimeout(() => {
+        timedOut = true;
+        try { if (ac) ac.abort(); } catch (_) { /* ignore */ }
         resolve({
           ok: false,
           accepted: false,
@@ -312,20 +349,26 @@ function createFirmwareUpdates(deps) {
           timedOut: true,
         });
       }, timeoutMs);
+
+      requestPromise.then((res) => {
+        if (timer) clearTimeout(timer);
+        if (timedOut) return; // timeout already won the race; keep unknown
+        resolve(res && typeof res === 'object' ? res : {
+          ok: false, accepted: false, failed: false, unknown: true, reason: 'request failed',
+        });
+      }).catch(() => {
+        if (timer) clearTimeout(timer);
+        if (timedOut) return;
+        resolve({
+          ok: false, accepted: false, failed: false, unknown: true, reason: 'request failed',
+        });
+      });
     });
-    return Promise.race([
-      Promise.resolve()
-        .then(() => unifi.sendUpgradeCommand(cfg, params, deps.transport))
-        .catch(() => ({
-          ok: false,
-          accepted: false,
-          failed: false,
-          unknown: true,
-          reason: 'request failed',
-        }))
-        .finally(() => { if (timer) clearTimeout(timer); }),
-      timed,
-    ]);
+
+    return {
+      outcome: outcome,
+      whenSettled: requestPromise.then(() => undefined, () => undefined),
+    };
   }
 
   function jsonHeaders(extra) {
@@ -1227,11 +1270,21 @@ function createFirmwareUpdates(deps) {
       sendJson(res, 404, { error: 'job not found' }, jsonHeaders());
       return;
     }
+    const hasUnknown = (job.items || []).some((it) => it.status === 'unknown');
+    if (hasUnknown && body.acknowledgeUnknownMayStillApply !== true) {
+      sendJson(res, 400, {
+        error: 'acknowledgeUnknownMayStillApply required',
+        reason: 'A timed-out or interrupted update may still reach the device. Confirm in UniFi before dismissing.',
+      }, jsonHeaders());
+      return;
+    }
     if (demo) {
       job.status = 'dismissed';
       job.updatedAt = nowIso();
     } else {
-      const dismissed = store.dismissJob(jobId);
+      const dismissed = store.dismissJob(jobId, {
+        acknowledgeUnknownMayStillApply: body.acknowledgeUnknownMayStillApply === true,
+      });
       if (!dismissed.ok) {
         sendJson(res, dismissed.status || 409, {
           error: dismissed.error || dismissed.reason || 'cannot dismiss',
@@ -1471,11 +1524,12 @@ function createFirmwareUpdates(deps) {
       // Network only after the intent commit (point of no return).
       testPause('before_network_send', { jobId: jobId, itemId: current.id });
 
-      const result = await sendWithHardTimeout({
+      const send = beginSendWithHardTimeout({
         hostId: intent.job.hostId,
         internalReference: siteRef,
         mac: current.mac,
       });
+      const result = await send.outcome;
 
       let outcome = 'unknown';
       if (result.accepted) outcome = 'accepted';
@@ -1487,7 +1541,16 @@ function createFirmwareUpdates(deps) {
           : (result.timedOut ? 'Send timed out'
             : (outcome === 'unknown' ? 'No confirmation from controller' : null)),
       });
-      try { store.clearItemWorker(jobId, current.id); } catch (_) { /* ignore */ }
+
+      // Keep the worker stamp after a hard timeout until the request promise
+      // actually settles (abort is not proof UniFi did not receive it).
+      if (result.timedOut) {
+        send.whenSettled.finally(() => {
+          try { store.clearItemWorker(jobId, current.id); } catch (_) { /* ignore */ }
+        });
+      } else {
+        try { store.clearItemWorker(jobId, current.id); } catch (_) { /* ignore */ }
+      }
       if (!recorded.ok) return;
 
       if (outcome === 'accepted') {

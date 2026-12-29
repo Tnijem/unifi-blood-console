@@ -24,8 +24,15 @@ function isLocalHttps(url) {
   }
 }
 
-function requestRaw(url, { method, headers, body, timeoutMs, insecure }) {
+function requestRaw(url, { method, headers, body, timeoutMs, insecure, signal }) {
   return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) {
+      const err = new Error('aborted');
+      err.name = 'AbortError';
+      err.code = 'ABORT_ERR';
+      reject(err);
+      return;
+    }
     const u = new URL(url);
     const lib = u.protocol === 'https:' ? https : http;
     const req = lib.request({
@@ -48,6 +55,19 @@ function requestRaw(url, { method, headers, body, timeoutMs, insecure }) {
         });
       });
     });
+    const onAbort = () => {
+      const err = new Error('aborted');
+      err.name = 'AbortError';
+      err.code = 'ABORT_ERR';
+      req.destroy(err);
+    };
+    if (signal) {
+      if (typeof signal.addEventListener === 'function') {
+        signal.addEventListener('abort', onAbort, { once: true });
+      } else if (signal.onabort === null || signal.onabort === undefined) {
+        signal.onabort = onAbort;
+      }
+    }
     req.on('timeout', () => {
       req.destroy(new Error('request timed out'));
     });
@@ -79,7 +99,7 @@ async function httpGetJson(url, headers, timeoutMs) {
   }
 }
 
-async function httpPostJson(url, headers, body, timeoutMs) {
+async function httpPostJson(url, headers, body, timeoutMs, signal) {
   try {
     const payload = JSON.stringify(body || {});
     const res = await requestRaw(url, {
@@ -92,6 +112,7 @@ async function httpPostJson(url, headers, body, timeoutMs) {
       body: payload,
       timeoutMs: timeoutMs || 30000,
       insecure: isLocalHttps(url),
+      signal: signal,
     });
     let data = null;
     try { data = JSON.parse(res.text); } catch { data = { raw: res.text }; }
@@ -100,6 +121,7 @@ async function httpPostJson(url, headers, body, timeoutMs) {
     }
     return { ok: true, data, status: res.status };
   } catch (err) {
+    if (err && (err.name === 'AbortError' || err.code === 'ABORT_ERR')) throw err;
     return { ok: false, reason: err && err.message ? err.message : 'request failed', data: null };
   }
 }

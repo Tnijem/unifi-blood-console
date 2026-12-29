@@ -402,6 +402,31 @@ describe('firmware UI regressions', () => {
     assert.match(foot, /Close/i);
   });
 
+  it('unknown dismiss view warns that a timed-out update may still apply', () => {
+    api._showProgress({
+      id: 'job-unk',
+      status: 'failed',
+      siteName: 'North Lab',
+      hostId: 'host-north',
+      demo: true,
+      items: [{ name: 'AP', status: 'unknown', version: '1', targetVersion: '2' }],
+      summary: { succeeded: 0, failed: 0, unknown: 1, skipped: 0, total: 1 },
+    });
+    const body = document.getElementById('firmware-modal-body').innerHTML;
+    const foot = document.getElementById('firmware-modal-foot').innerHTML;
+    assert.match(body, /timed-out or interrupted update may still reach/i);
+    assert.match(body, /I checked UniFi and understand a timed-out update may still apply/i);
+    assert.match(body, /firmware-dismiss-warn/);
+    assert.match(body, /data-fw="ack-unknown"/);
+    assert.match(foot, /Dismiss after UniFi check/);
+    assert.match(foot, /disabled|aria-disabled="true"/);
+    // Warning stays in the scrollable body (readable on desktop and 390×664), not the pinned foot.
+    assert.doesNotMatch(foot, /timed-out or interrupted update may still reach/i);
+    const css = fs.readFileSync(path.join(ROOT, 'web/app.css'), 'utf8');
+    assert.match(css, /\.firmware-dismiss-warn\s*\{/);
+    assert.doesNotMatch(css, /\.firmware-dismiss-warn\s*\{[^}]*display:\s*none/);
+  });
+
   it('Open UniFi uses the direct console network link when hostId is known', () => {
     const html = api._cloudLink('Open UniFi', {
       hostId: 'host-north',

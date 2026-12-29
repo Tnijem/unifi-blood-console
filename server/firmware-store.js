@@ -86,15 +86,37 @@ function firmwarePaths(cfg) {
   };
 }
 
-function readStoreMeta(metaPath) {
+/**
+ * @returns {{ ok: true, missing: true, meta: null }
+ *         | { ok: true, missing: false, meta: object }
+ *         | { ok: false, corrupt: true, meta: null }}
+ */
+function readStoreMetaResult(metaPath) {
   try {
-    if (!fs.existsSync(metaPath)) return null;
+    if (!fs.existsSync(metaPath)) return { ok: true, missing: true, meta: null };
+  } catch (err) {
+    return { ok: false, corrupt: true, meta: null, reason: String(err && err.message || err) };
+  }
+  try {
     const raw = fs.readFileSync(metaPath, 'utf8');
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch {
-    return null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, corrupt: true, meta: null, reason: 'meta is not a JSON object' };
+    }
+    return { ok: true, missing: false, meta: parsed };
+  } catch (err) {
+    return {
+      ok: false,
+      corrupt: true,
+      meta: null,
+      reason: String(err && err.message || err),
+    };
   }
+}
+
+function readStoreMeta(metaPath) {
+  const result = readStoreMetaResult(metaPath);
+  return result.ok ? result.meta : null;
 }
 
 function writeStoreMeta(metaPath, patch) {
@@ -137,7 +159,7 @@ function tryOpenStore(cfg, options) {
     };
   }
 
-  const meta = readStoreMeta(paths.metaPath);
+  const metaResult = readStoreMetaResult(paths.metaPath);
   let st = null;
   try {
     st = fs.existsSync(paths.dbPath) ? fs.lstatSync(paths.dbPath) : null;
@@ -162,6 +184,17 @@ function tryOpenStore(cfg, options) {
   }
 
   if (!st) {
+    // Meta present but corrupt → unavailable (do not silently create an empty DB).
+    if (!metaResult.ok && metaResult.corrupt) {
+      return {
+        ok: false,
+        error: 'firmware store meta is corrupt',
+        reason: metaResult.reason || 'firmware.store-meta.json is present but unreadable',
+        dbPath: paths.dbPath,
+        metaPath: paths.metaPath,
+      };
+    }
+    const meta = metaResult.meta;
     if (meta && meta.initialized && !meta.missingAcknowledged) {
       return {
         ok: false,
@@ -171,7 +204,10 @@ function tryOpenStore(cfg, options) {
         metaPath: paths.metaPath,
       };
     }
+    // Both DB and meta missing (or meta acknowledges missing) → first run OK.
   }
+
+  const meta = metaResult.ok ? metaResult.meta : null;
 
   let db;
   try {
@@ -1171,12 +1207,14 @@ function buildStore(db, paths, options) {
     });
   }
 
-  function dismissJob(jobId) {
+  function dismissJob(jobId, opts) {
+    opts = opts || {};
     return withImmediate(() => {
       const job = loadJobRow(jobId);
       if (!job) return { ok: false, status: 404, reason: 'job missing', error: 'job not found' };
 
       const items = db.prepare('SELECT * FROM items WHERE job_id = ?').all(jobId);
+
       for (const it of items) {
         const live = processIsAlive(it.worker_pid, it.worker_starttime);
         if (it.status === 'preparing' || it.status === 'sending') {
@@ -1197,6 +1235,16 @@ function buildStore(db, paths, options) {
             error: 'Cannot dismiss while a worker may still own this device; wait for the worker to exit',
           };
         }
+      }
+
+      const hasUnknown = items.some((it) => it.status === 'unknown');
+      if (hasUnknown && opts.acknowledgeUnknownMayStillApply !== true) {
+        return {
+          ok: false,
+          status: 400,
+          reason: 'ack_required',
+          error: 'acknowledgeUnknownMayStillApply required',
+        };
       }
 
       db.prepare(
@@ -1489,6 +1537,7 @@ module.exports = {
   acknowledgeMissingStore,
   firmwarePaths,
   readStoreMeta,
+  readStoreMetaResult,
   writeStoreMeta,
   atomicWrite,
   ensureDir,

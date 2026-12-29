@@ -3047,15 +3047,24 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   border-radius: 6px;
 }
 .firmware-warn { color: var(--text-primary); }
-.firmware-stopping-banner {
+.firmware-stopping-banner,
+.firmware-dismiss-warn {
   margin: 0 0 12px;
   padding: 10px 12px;
   border: 1px solid var(--border-hairline);
   background: var(--bg-inset);
   border-radius: 6px;
 }
-.firmware-stopping-banner p { margin: 0 0 6px; }
-.firmware-stopping-banner p:last-child { margin-bottom: 0; }
+.firmware-stopping-banner p,
+.firmware-dismiss-warn p { margin: 0 0 6px; }
+.firmware-stopping-banner p:last-child,
+.firmware-dismiss-warn p:last-child { margin-bottom: 0; }
+.firmware-dismiss-warn .firmware-ack { margin-top: 8px; }
+.firmware-modal-foot .btn[disabled],
+.firmware-modal-foot .btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .firmware-plan-table { width: 100%; margin: 8px 0 14px; }
 .firmware-excluded { margin: 0 0 12px; padding-left: 18px; }
 .firmware-update-btn { min-height: 32px; }
