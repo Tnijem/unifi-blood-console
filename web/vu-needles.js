@@ -38,15 +38,25 @@
     substepSec: 1 / 120,
     // Peak-to-peak decorative bounce in degrees (of the ~96° sweep).
     // Idle configured 6–8° so spring lag still lands sampled travel in 5–8°;
-    // music 8–14° and always wider than idle (AGC keeps quiet tracks in band).
+    // music targets are widened (~1.55×) so the RENDERED swing after spring
+    // lands in 8–14° (including end-stop meters).
     idlePeakToPeakDegMin: 6,
     idlePeakToPeakDegMax: 8,
     musicPeakToPeakDegMin: 8,
     musicPeakToPeakDegMax: 14,
+    // Widen music bounce *targets* so spring lag still yields 8–14° rendered
+    musicSpringComp: 1.55,
+    musicStiffness: 360,
+    musicDamping: 24,
+    idleStiffness: 220,
+    idleDamping: 30,
     // Rolling AGC window for real-track frequency bands
     agcWindowSec: 3.5,
     agcMinSpan: 0.05, // floor so compressed tracks still expand
-    // Music envelope shape
+    // Per-band envelope follower (attack / release)
+    envAttackSec: 0.075,   // 60–90 ms
+    envReleaseSec: 0.32,   // 250–400 ms
+    // Music envelope shape (idle synthetic)
     accentBoost: 1.55,
     quietFloor: 0.28,
     phraseBars: 8,
@@ -97,65 +107,103 @@
   }
 
   /**
-   * Rolling min/max AGC over recent band samples. Quiet / compressed tracks
-   * expand to the full music swing; loud tracks still follow beats/changes.
+   * Per-band envelope + rolling min/max AGC. One envelope per band is computed
+   * once in push() so meters that share a band see the same sample. No sine
+   * drive — the needle follows the envelope across the bounce window.
    */
   function createAudioAgc(opts) {
     opts = opts || {};
     const windowSec = opts.windowSec != null ? opts.windowSec : CONFIG.agcWindowSec;
     const minSpan = opts.minSpan != null ? opts.minSpan : CONFIG.agcMinSpan;
-    const history = []; // { t, bands: number[] }
+    const attackSec = opts.attackSec != null ? opts.attackSec : CONFIG.envAttackSec;
+    const releaseSec = opts.releaseSec != null ? opts.releaseSec : CONFIG.envReleaseSec;
+    const history = []; // { t, env: number[] }
+    let env = [];       // current envelope per band
+    let bandOut = [];   // per-band { level01, bipolar, beat, raw, norm }
+    let lastT = null;
     let prevNorm = [];
 
     function push(levels, timeSec) {
       if (!levels || !levels.length) return;
       const t = timeSec != null ? timeSec : 0;
-      const copy = [];
-      for (let i = 0; i < levels.length; i++) copy.push(Number(levels[i]) || 0);
-      history.push({ t: t, bands: copy });
+      let dt = lastT == null ? 1 / 60 : (t - lastT);
+      if (!(dt > 0) || dt > 0.08) dt = 1 / 60;
+      lastT = t;
+
+      const n = levels.length;
+      while (env.length < n) env.push(0);
+      const envCopy = [];
+      for (let i = 0; i < n; i++) {
+        const raw = Number(levels[i]) || 0;
+        const cur = env[i];
+        const tau = raw > cur ? attackSec : releaseSec;
+        const a = 1 - Math.exp(-dt / Math.max(1e-4, tau));
+        env[i] = cur + (raw - cur) * a;
+        envCopy.push(env[i]);
+      }
+
+      history.push({ t: t, env: envCopy });
       while (history.length > 1 && t - history[0].t > windowSec) history.shift();
-      // Cap sample count (~60fps × window)
       const maxSamples = Math.ceil(windowSec * 70);
       while (history.length > maxSamples) history.shift();
+
+      // One normalized envelope per band for this frame
+      bandOut = [];
+      for (let i = 0; i < n; i++) {
+        let mn = Infinity;
+        let mx = -Infinity;
+        for (let h = 0; h < history.length; h++) {
+          const v = history[h].env[i % history[h].env.length];
+          if (v < mn) mn = v;
+          if (v > mx) mx = v;
+        }
+        const span = Math.max(minSpan, mx - mn);
+        const norm = clamp((env[i] - mn) / span, 0, 1);
+        const prev = prevNorm[i] != null ? prevNorm[i] : norm;
+        const delta = norm - prev;
+        prevNorm[i] = norm;
+        const beat = delta > 0.06 ? clamp(delta * 4, 0, 1) : 0;
+
+        // Flat passages: blend a slow movement so swing stays above idle
+        const flatness = 1 - clamp(span / Math.max(minSpan * 4, 0.12), 0, 1);
+        const slow = 0.5 + 0.45 * Math.sin(t * Math.PI * 2 * 0.45 + i * 1.17);
+        let drive = norm;
+        if (flatness > 0.35) {
+          drive = clamp(norm * (1 - flatness * 0.75) + slow * flatness * 0.75, 0, 1);
+        }
+        // Keep a music floor so quiet/compressed tracks still exceed idle
+        const level01 = clamp(0.38 + 0.62 * Math.max(drive, beat * 0.7), 0, 1);
+        // Envelope across the bounce window: low → high (no fixed sine)
+        const bipolar = clamp(level01 * 2 - 1, -1, 1);
+        bandOut[i] = {
+          level01: level01,
+          bipolar: bipolar,
+          beat: beat,
+          raw: Number(levels[i]) || 0,
+          norm: norm,
+          env: env[i],
+        };
+      }
     }
 
     function clear() {
       history.length = 0;
+      env = [];
+      bandOut = [];
       prevNorm = [];
+      lastT = null;
     }
 
     /**
-     * Returns { level01, bipolar, beat } for one band.
-     * level01 is AGC-normalized 0..1; bipolar −1..1 follows beats/changes.
+     * Returns { level01, bipolar, beat } for one band (from last push).
+     * level01 is AGC-normalized 0..1; bipolar −1..1 follows the envelope.
      */
-    function sample(bandIndex, timeSec) {
-      if (!history.length) {
+    function sample(bandIndex) {
+      if (!bandOut.length) {
         return { level01: 0.55, bipolar: 0, beat: 0, raw: 0 };
       }
-      const last = history[history.length - 1];
-      const idx = ((bandIndex % last.bands.length) + last.bands.length) % last.bands.length;
-      const raw = last.bands[idx];
-      let mn = Infinity;
-      let mx = -Infinity;
-      for (let i = 0; i < history.length; i++) {
-        const v = history[i].bands[idx % history[i].bands.length];
-        if (v < mn) mn = v;
-        if (v > mx) mx = v;
-      }
-      const span = Math.max(minSpan, mx - mn);
-      const norm = clamp((raw - mn) / span, 0, 1);
-      // Rising-edge beat detector on the normalized stream
-      const prev = prevNorm[idx] != null ? prevNorm[idx] : norm;
-      const delta = norm - prev;
-      prevNorm[idx] = norm;
-      const beat = delta > 0.08 ? clamp(delta * 4, 0, 1) : 0;
-      // Drive: hold a music floor so swing never collapses to idle, then add beat
-      const level01 = clamp(0.45 + 0.55 * Math.max(norm, beat * 0.85), 0, 1);
-      const t = timeSec != null ? timeSec : 0;
-      const phase = (t * 2.4 + idx * 0.37) % 1;
-      const osc = Math.sin(phase * Math.PI * 2);
-      const bipolar = clamp(osc * (0.55 + 0.45 * level01) + (beat > 0 ? (delta > 0 ? 1 : -1) * beat * 0.55 : 0), -1, 1);
-      return { level01: level01, bipolar: bipolar, beat: beat, raw: raw, norm: norm };
+      const idx = ((bandIndex % bandOut.length) + bandOut.length) % bandOut.length;
+      return bandOut[idx];
     }
 
     function hasSignal() {
@@ -176,13 +224,16 @@
     let ppMin = hasAudio ? CONFIG.musicPeakToPeakDegMin : CONFIG.idlePeakToPeakDegMin;
     let ppMax = hasAudio ? CONFIG.musicPeakToPeakDegMax : CONFIG.idlePeakToPeakDegMax;
     const drive = hasAudio
-      ? clamp(0.35 + 0.65 * clamp(audioLevel01, 0, 1), 0, 1)
+      ? clamp(0.42 + 0.58 * clamp(audioLevel01, 0, 1), 0, 1)
       : clamp(0.55 + 0.45 * clamp(intensity01, 0, 1), 0, 1);
     let peakToPeakDeg = ppMin + (ppMax - ppMin) * drive;
     if (hasAudio) {
       // Never narrower than idle max — music must always read larger than idle
       peakToPeakDeg = Math.max(peakToPeakDeg, CONFIG.idlePeakToPeakDegMax + 0.5);
       peakToPeakDeg = clamp(peakToPeakDeg, CONFIG.musicPeakToPeakDegMin, CONFIG.musicPeakToPeakDegMax);
+      // Widen the *target* window so spring lag still yields the configured
+      // 8–14° RENDERED peak-to-peak (including ~97–100% end-stop meters).
+      peakToPeakDeg *= CONFIG.musicSpringComp;
     }
     return degToAmpPct(peakToPeakDeg / 2);
   }
@@ -438,18 +489,18 @@
           let agcSample = null;
           let level = null;
           if (musicOn && m.bandIndex != null) {
-            agcSample = audioAgc.sample(m.bandIndex, musicTime);
+            agcSample = audioAgc.sample(m.bandIndex);
             level = agcSample.level01;
           }
           let amp = amplitudeFor(m.truePct, m.intensity, musicOn ? (level != null ? level : 0.55) : null);
           if (musicOn) {
             // Floor: music amplitude must exceed idle for the same meter
             const idleAmp = amplitudeFor(m.truePct, m.intensity, null);
-            if (amp <= idleAmp) amp = idleAmp * 1.15;
+            if (amp <= idleAmp * CONFIG.musicSpringComp) amp = idleAmp * CONFIG.musicSpringComp * 1.12;
           }
           const bounds = bounceBounds(m.truePct, amp);
           if (musicOn && agcSample) {
-            // Real audio (AGC): bipolar from beats / level changes across full window
+            // Real audio: envelope across the (spring-compensated) bounce window
             target = bounceTarget(m.truePct, amp, agcSample.bipolar);
           } else {
             // Idle synthetic envelope — per-channel phase so needles differ.
@@ -461,11 +512,12 @@
             target = bounceTarget(m.truePct, amp, clamp(square * accent, -1, 1));
           }
           target = clamp(target, bounds.lo, bounds.hi);
-          // Strong spring so meters reach the band; clamp per-frame travel ~1.25°.
+          // Music uses a snappier spring so the envelope is readable; idle stays soft.
+          // Clamp per-frame travel ~1.25° so motion stays smooth.
           const beforePct = m.posPct;
           integrateNeedle(m, target, dt, {
-            stiffness: 220,
-            damping: 30,
+            stiffness: musicOn ? CONFIG.musicStiffness : CONFIG.idleStiffness,
+            damping: musicOn ? CONFIG.musicDamping : CONFIG.idleDamping,
           });
           const maxStepPct = degToAmpPct(1.25);
           const delta = m.posPct - beforePct;

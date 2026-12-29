@@ -161,6 +161,47 @@ describe('topology layout', () => {
     assert.ok(sample && sample.labelBox.text.indexOf('…') === -1, 'short site names should not ellipsis');
   });
 
+  it('every host label box stays inside the panel at 1440 & 1024 (names ≤26 chars)', () => {
+    const widths = [1100, 980]; // ≈1440 / 1024 content widths
+    for (const panelWidth of widths) {
+      const nodes = [
+        { id: 'wan-hub', name: 'Internet', kind: 'wan', online: true },
+        { id: 'tailnet-hub', name: 'Tailnet', kind: 'tailnet', online: true }
+      ];
+      for (let i = 0; i < 22; i++) {
+        nodes.push({
+          id: 'site:s' + i,
+          name: 'Site ' + i + ' Campus Lab Building',
+          kind: 'site',
+          online: true,
+          sev: 'ok'
+        });
+      }
+      for (let i = 0; i < 5; i++) {
+        // Exactly 26 characters — longest host names the UI must fit
+        const name = ('tailscale-peer-host-' + i + 'xxxxxx').slice(0, 26);
+        assert.equal(name.length, 26);
+        nodes.push({ id: 'peer:p' + i, name: name, kind: 'tailnet', online: true });
+      }
+      const layout = topo.layoutTopology(nodes, { mobile: false, panelWidth, showAllLabels: true });
+      const bad = [];
+      Object.values(layout.placed).forEach((p) => {
+        const lb = p.labelBox;
+        if (!lb) return;
+        if (lb.x < -0.5 || lb.y < -0.5 || lb.x + lb.w > layout.width + 0.5 || lb.y + lb.h > layout.height + 0.5) {
+          bad.push({
+            id: p.node && p.node.id,
+            right: +(lb.x + lb.w).toFixed(1),
+            panelW: layout.width,
+            bottom: +(lb.y + lb.h).toFixed(1),
+            panelH: layout.height
+          });
+        }
+      });
+      assert.equal(bad.length, 0, 'labels outside panel @' + panelWidth + ': ' + JSON.stringify(bad.slice(0, 6)));
+    }
+  });
+
   it('bus-routed links never sample inside label boxes (22/51/60 @ 1440 & 1024)', () => {
     const widths = [1100, 980]; // ≈1440/1024 panel content widths
     for (const siteCount of [22, 51, 60]) {

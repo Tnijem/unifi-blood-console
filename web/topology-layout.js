@@ -213,12 +213,54 @@
 
     var siteCell = cellSize(maxSiteLabelW);
     var peerCell = cellSize(maxPeerLabelW);
+    // Reserve longest host label + 16px padding so labels never run off the right edge
+    var PEER_LABEL_PAD = 16;
+    var peerLabelReserve = maxPeerLabelW + PEER_LABEL_PAD;
 
     // Push hubs right so site columns claim the former empty mid-panel strip.
     // Tight hub corridor (~10% of width); sites own most of the left/center.
+    // Peer disks must sit far enough left that disk + gap + label + pad ≤ panel.
     var wanX = panelW * 0.70;
     var tnX = panelW * 0.80;
     var siteLeft = PAD;
+
+    function peerGeometry(wan, tn) {
+      var pBus = tn + HUB_R + BUS_GUTTER;
+      var pLeft = pBus + BUS_GUTTER;
+      // Rightmost allowed peer disk center so its label (+ pad) stays in-panel
+      var maxDiskX = panelW - PEER_LABEL_PAD - maxPeerLabelW - LABEL_GAP - DISK_R;
+      // If the first peer column would place disks past maxDiskX, shift hubs left
+      var diskAtLeft = pLeft + DISK_R + 2;
+      return {
+        peerBusX: pBus,
+        peerLeft: pLeft,
+        maxDiskX: maxDiskX,
+        overflow: diskAtLeft - maxDiskX
+      };
+    }
+
+    var geom = peerGeometry(wanX, tnX);
+    if (geom.overflow > 0) {
+      // Steal from spare between the first site column and its bus (common at 1024)
+      var shift = Math.ceil(geom.overflow + 2);
+      var siteBusX0 = wanX - HUB_R - BUS_GUTTER;
+      var siteRight0 = siteBusX0 - BUS_GUTTER;
+      var spare = Math.max(0, siteRight0 - siteLeft - siteCell.w - 8);
+      var take = Math.min(shift, spare + Math.max(0, panelW * 0.12));
+      wanX -= take;
+      tnX -= take;
+      // Keep a usable hub corridor and left site column
+      wanX = Math.max(siteLeft + siteCell.w + BUS_GUTTER * 2 + HUB_R + 40, wanX);
+      tnX = Math.max(wanX + HUB_R * 2 + 36, tnX);
+      geom = peerGeometry(wanX, tnX);
+      // If still overflowing (very long labels / narrow panel), pin peerLeft to fit
+      if (geom.overflow > 0) {
+        var pinnedLeft = Math.max(geom.peerBusX + 8, geom.maxDiskX - DISK_R - 2);
+        geom.peerLeft = Math.min(geom.peerLeft, pinnedLeft);
+        geom.overflow = 0;
+      }
+    }
+
     // Bus gutter between rightmost site disks and the Internet hub
     var siteBusX = wanX - HUB_R - BUS_GUTTER;
     var siteRight = siteBusX - BUS_GUTTER; // columns end left of the bus
@@ -226,10 +268,11 @@
     var minPitch = siteCell.w + COL_GAP;
     var leftBudget = siteSpan;
 
-    var peerBusX = tnX + HUB_R + BUS_GUTTER;
-    var peerLeft = peerBusX + BUS_GUTTER;
-    var peerRight = panelW - PAD;
-    var rightBudget = Math.max(peerCell.w, peerRight - peerLeft);
+    var peerBusX = geom.peerBusX;
+    var peerLeft = geom.peerLeft;
+    var peerRight = panelW - PEER_LABEL_PAD;
+    var rightBudget = Math.max(peerCell.w, Math.min(peerCell.w, geom.maxDiskX + DISK_R - peerLeft + peerLabelReserve));
+    rightBudget = Math.max(peerCell.w * 0.85, peerRight - peerLeft);
 
     var maxSiteCols = Math.max(1, Math.min(5, Math.floor((leftBudget + COL_GAP) / minPitch)));
     var siteCols = maxSiteCols;
@@ -372,10 +415,13 @@
       var cellX = peerLeft + col * peerColPitch;
       var cellY = peerTop + row * peerCell.h;
       var diskX = cellX + DISK_R + 2;
+      // Keep host labels inside the panel: disk + gap + label + pad ≤ panelW
+      var m = measureLabel(n.name || n.id, 'tailnet');
+      var maxDisk = panelW - PEER_LABEL_PAD - m.w - LABEL_GAP - DISK_R;
+      if (diskX > maxDisk) diskX = maxDisk;
       var diskY = cellY + peerCell.h / 2 - ROW_GAP / 2;
       placed[n.id] = { x: diskX, y: diskY, node: n, labelSide: 'right', col: col, row: row };
       boxes.push(circleBox(diskX, diskY, DISK_R));
-      var m = measureLabel(n.name || n.id, 'tailnet');
       var lb = {
         x: diskX + DISK_R + LABEL_GAP,
         y: diskY - m.h / 2,
@@ -386,6 +432,10 @@
         text: m.text,
         fullText: m.fullText
       };
+      // Final clamp — label right edge must stay in-panel with padding
+      if (lb.x + lb.w > panelW - PEER_LABEL_PAD) {
+        lb.w = Math.max(40, panelW - PEER_LABEL_PAD - lb.x);
+      }
       placed[n.id].labelBox = lb;
       boxes.push(lb);
       labeledIds.push(n.id);

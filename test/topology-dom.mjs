@@ -68,6 +68,9 @@ async function measureTopology(page) {
     const labelRects = [];
     const diskRects = [];
     const farLabels = [];
+    const panelBox = host.getBoundingClientRect();
+    let labelsOutsidePanel = 0;
+    const labelsOutsideBad = [];
     let minLabelFont = Infinity;
     let unlabeled = 0;
     let unlabeledFocusable = 0;
@@ -93,6 +96,20 @@ async function measureTopology(page) {
       // Rendered size: prefer getBoundingClientRect height (real px); fall back to
       // font-size × SVG scale so we catch scaled-down SVG text.
       const lrBox = label.getBoundingClientRect();
+      // Label box must stay inside the map panel (CSS px) at desktop widths
+      const clipPad = 1;
+      if (lrBox.left < panelBox.left - clipPad || lrBox.right > panelBox.right + clipPad ||
+          lrBox.top < panelBox.top - clipPad || lrBox.bottom > panelBox.bottom + clipPad) {
+        labelsOutsidePanel += 1;
+        if (labelsOutsideBad.length < 8) {
+          labelsOutsideBad.push({
+            id,
+            right: Math.round(lrBox.right),
+            panelRight: Math.round(panelBox.right),
+            overBy: Math.round(lrBox.right - panelBox.right),
+          });
+        }
+      }
       let rendered = lrBox.height || 0;
       const ownerSvg = label.ownerSVGElement;
       if (ownerSvg) {
@@ -262,6 +279,8 @@ async function measureTopology(page) {
       linkLabelHits,
       linkLabelBad,
       hubLabelHits,
+      labelsOutsidePanel,
+      labelsOutsideBad,
       subText,
     };
   });
@@ -319,6 +338,9 @@ async function runSuite(browser, base, label, opts = {}) {
         if (m.ownDiskHits > 0) failures.push(`${tag}: ${m.ownDiskHits} label↔own-disk (<6px) e.g. ${JSON.stringify(m.ownDiskBad)}`);
         if (m.problemUnnamed > 0) failures.push(`${tag}: ${m.problemUnnamed} problem sites unnamed`);
         if (m.farCount > 0) failures.push(`${tag}: ${m.farCount} labels far from nodes e.g. ${JSON.stringify(m.farLabels)}`);
+        if (LINK_CHECK_WIDTHS.has(width) && !m.isHtmlList && m.labelsOutsidePanel > 0) {
+          failures.push(`${tag}: ${m.labelsOutsidePanel} labels outside map panel e.g. ${JSON.stringify(m.labelsOutsideBad)}`);
+        }
         if (LINK_CHECK_WIDTHS.has(width) && !m.isHtmlList) {
           if (m.linkLabelHits > 0) {
             failures.push(`${tag}: ${m.linkLabelHits} link path samples inside labels e.g. ${JSON.stringify(m.linkLabelBad)}`);

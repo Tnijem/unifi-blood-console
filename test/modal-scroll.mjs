@@ -226,6 +226,45 @@ async function runMobile(browser) {
   const overflowX = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   assert(!overflowX, 'no page-level horizontal overflow at 390x664');
 
+  // Devices pop-up table: fit within modal, or scroll sideways inside the wrap
+  const card = page.locator('.device-card').first();
+  if (await card.count()) {
+    await card.click();
+    await page.waitForSelector('#drilldown-modal:not([hidden])', { timeout: 5000 }).catch(() => {});
+    await settle(page, 500);
+    const tableFit = await page.evaluate(() => {
+      const modal = document.querySelector('#drilldown-modal .modal-panel, #drilldown-modal .modal');
+      const wrap = document.getElementById('modal-table-wrap');
+      const table = wrap && wrap.querySelector('table');
+      if (!modal || !wrap || !table) return { ok: false, reason: 'missing modal/table' };
+      const mb = modal.getBoundingClientRect();
+      const wb = wrap.getBoundingClientRect();
+      const pastModal = wb.right > mb.right + 2 || table.getBoundingClientRect().right > mb.right + 8;
+      const canScrollX = wrap.scrollWidth > wrap.clientWidth + 2;
+      const touch = getComputedStyle(wrap).touchAction || '';
+      const allowsPanX = /pan-x|manipulation|auto/.test(touch) || touch === '';
+      return {
+        ok: !pastModal || canScrollX,
+        pastModal,
+        canScrollX,
+        allowsPanX,
+        wrapW: Math.round(wb.width),
+        tableW: Math.round(table.getBoundingClientRect().width),
+        modalW: Math.round(mb.width),
+        scrollW: wrap.scrollWidth,
+        clientW: wrap.clientWidth,
+        touch,
+      };
+    });
+    assert(tableFit.ok, 'devices table fits or scrolls inside pop-up at 390: ' + JSON.stringify(tableFit));
+    if (tableFit.canScrollX) {
+      assert(tableFit.allowsPanX, 'modal-table-wrap allows horizontal pan when table scrolls: touch-action=' + tableFit.touch);
+    }
+    await closeModal(page, 'escape');
+  } else {
+    console.warn('skip: no device-card for modal table overflow check');
+  }
+
   await page.close();
 }
 

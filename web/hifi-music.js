@@ -315,19 +315,24 @@
     if (!AC) throw new Error('Web Audio unavailable');
     if (!state.ctx) {
       state.ctx = new AC();
+      // Pre-master sum bus → analyser (needle tap) and master (volume/mute) → speakers.
+      // Needles see music before the volume slider; mute clears levels in the pump.
+      state.preMaster = state.ctx.createGain();
+      state.preMaster.gain.value = 1;
       state.master = state.ctx.createGain();
       state.master.gain.value = effectiveGain();
       state.analyser = state.ctx.createAnalyser();
       state.analyser.fftSize = 256;
-      state.analyser.smoothingTimeConstant = 0.7;
-      state.master.connect(state.analyser);
-      state.analyser.connect(state.ctx.destination);
+      state.analyser.smoothingTimeConstant = 0.55;
+      state.preMaster.connect(state.analyser); // leaf tap — not in the audible path
+      state.preMaster.connect(state.master);
+      state.master.connect(state.ctx.destination);
       state.trackGain = state.ctx.createGain();
       state.introGain = state.ctx.createGain();
       state.crackleGainNode = state.ctx.createGain();
-      state.trackGain.connect(state.master);
-      state.introGain.connect(state.master);
-      state.crackleGainNode.connect(state.master);
+      state.trackGain.connect(state.preMaster);
+      state.introGain.connect(state.preMaster);
+      state.crackleGainNode.connect(state.preMaster);
     }
     if (state.ctx.state === 'suspended') {
       try { await state.ctx.resume(); } catch (e) {}
@@ -449,9 +454,15 @@
     const bands = new Float32Array(CONFIG.bandHz.length);
     const loop = () => {
       state.raf = 0;
+      const eng = state.hooks && state.hooks.getVuEngine && state.hooks.getVuEngine();
       if (!state.playing || !state.analyser) {
-        const eng = state.hooks && state.hooks.getVuEngine && state.hooks.getVuEngine();
         if (eng && eng.clearAudioLevels) eng.clearAudioLevels();
+        return;
+      }
+      // Mute → idle needle motion (analyser still hears pre-master audio)
+      if (state.prefs.muted) {
+        if (eng && eng.clearAudioLevels) eng.clearAudioLevels();
+        state.raf = requestAnimationFrame(loop);
         return;
       }
       state.analyser.getByteFrequencyData(freq);
@@ -462,7 +473,6 @@
         const v = (freq[bin] || 0) / 255;
         bands[i] = v;
       }
-      const eng = state.hooks && state.hooks.getVuEngine && state.hooks.getVuEngine();
       if (eng && eng.setAudioLevels) eng.setAudioLevels(bands);
       state.raf = requestAnimationFrame(loop);
     };

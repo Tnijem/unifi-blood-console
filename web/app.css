@@ -958,11 +958,13 @@ body.modal-scroll-locked {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  max-width: 100%;
   overflow-x: auto;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
+  /* Allow sideways scroll inside the devices pop-up on phones */
+  touch-action: pan-x pan-y;
 }
 .modal-detail {
   width: 310px;

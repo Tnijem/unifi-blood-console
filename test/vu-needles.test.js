@@ -18,11 +18,13 @@ describe('vu-needles ballistics', () => {
     assert.ok(ppDeg <= vu.CONFIG.idlePeakToPeakDegMax + 0.3, 'ppDeg=' + ppDeg);
   });
 
-  it('music amplitude targets ~8–14° peak-to-peak and exceeds idle', () => {
+  it('music amplitude widens targets by springComp so rendered lands ~8–14°', () => {
     const half = vu.amplitudeFor(50, 0.5, 0.8);
     const ppDeg = (half * 2 / 100) * vu.CONFIG.sweepDeg;
-    assert.ok(ppDeg >= vu.CONFIG.musicPeakToPeakDegMin - 0.3, 'ppDeg=' + ppDeg);
-    assert.ok(ppDeg <= vu.CONFIG.musicPeakToPeakDegMax + 0.3, 'ppDeg=' + ppDeg);
+    const comp = vu.CONFIG.musicSpringComp || 1;
+    // Target window is spring-compensated; RENDERED swing is asserted in vu-music-agc.test.js
+    assert.ok(ppDeg >= vu.CONFIG.musicPeakToPeakDegMin * comp - 0.5, 'ppDeg=' + ppDeg);
+    assert.ok(ppDeg <= vu.CONFIG.musicPeakToPeakDegMax * comp + 0.5, 'ppDeg=' + ppDeg);
     const idleHalf = vu.amplitudeFor(50, 0.5, null);
     assert.ok(half > idleHalf, 'music halfAmp must exceed idle');
   });

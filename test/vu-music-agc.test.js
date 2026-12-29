@@ -1,135 +1,192 @@
 'use strict';
 
 /**
- * Music AGC + bounce: three generated signals over ≥10s each.
- * Loud steady, dynamic, and quiet compressed with a light beat —
- * every gauge must swing 8–14° and always wider than idle.
+ * Music AGC — measure RENDERED needle swing (posPct → degrees) via the real
+ * engine tick + a fake rAF/clock. Target-amplitude-only checks are not enough:
+ * the spring must actually deliver 8–14° peak-to-peak above idle.
+ *
+ * Signals (10s measure after 2s settle): loud steady, dynamic, quiet compressed.
  */
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const vu = require('../web/vu-needles');
 
 function fakeEl() {
-  return { style: {}, isConnected: true };
+  return { style: {}, isConnected: true, getBoundingClientRect: () => ({ top: 10, bottom: 110, left: 10, right: 110 }) };
 }
 
-function measureSwing(signalFn, seconds, label) {
+function fakeWrap() {
+  return { getBoundingClientRect: () => ({ top: 10, bottom: 200, left: 10, right: 200, width: 190, height: 190 }) };
+}
+
+/**
+ * Drive createEngine with a controllable clock + rAF queue.
+ * Returns helpers to step frames and read meters.
+ */
+function makeClockEngine() {
+  let clockMs = 0;
+  let rafCb = null;
+  let rafId = 0;
   const eng = vu.createEngine({
     reducedMotion: false,
     window: {
-      requestAnimationFrame: () => 0,
-      cancelAnimationFrame: () => {},
-      performance: { now: () => t * 1000 },
+      requestAnimationFrame: (cb) => {
+        rafCb = cb;
+        return ++rafId;
+      },
+      cancelAnimationFrame: () => { rafCb = null; },
+      performance: { now: () => clockMs },
       innerHeight: 900,
       innerWidth: 1440,
       matchMedia: () => ({ matches: false }),
     },
     document: {
-      documentElement: { getAttribute: () => 'hifi' },
+      documentElement: { getAttribute: (k) => (k === 'data-skin' ? 'hifi' : null) },
       hidden: false,
     },
   });
-  const meters = ['sites', 'wan', 'firmware', 'access', 'cameras', 'protect'];
-  meters.forEach((id, i) => {
+
+  function step(dtMs) {
+    clockMs += dtMs;
+    if (rafCb) {
+      const cb = rafCb;
+      rafCb = null;
+      cb(clockMs);
+    }
+  }
+
+  function flush(n, dtMs) {
+    for (let i = 0; i < n; i++) step(dtMs);
+  }
+
+  return { eng, step, flush, get clockMs() { return clockMs; } };
+}
+
+function seedMeters(eng) {
+  const specs = [
+    { id: 'sites', pct: 62 },
+    { id: 'wan', pct: 99.5 },
+    { id: 'firmware', pct: 100 },
+    { id: 'access', pct: 97.9 },
+    { id: 'cameras', pct: 78 },
+    { id: 'protect', pct: 55 },
+  ];
+  specs.forEach((s, i) => {
     eng.upsert({
-      id,
-      kind: id,
-      pct: id === 'wan' ? 99.5 : id === 'firmware' ? 100 : 55 + i * 3,
+      id: s.id,
+      kind: s.id,
+      pct: s.pct,
       el: fakeEl(),
-      wrap: { getBoundingClientRect: () => ({ top: 0, bottom: 200, left: 0, right: 200 }) },
+      wrap: fakeWrap(),
       intensity: 0.6,
       channel: i,
       bandIndex: i % 4,
-      fromRest: true,
+      fromRest: false,
     });
   });
+  return specs.map((s) => s.id);
+}
 
-  // Prime to true values briefly without audio
-  let t = 0;
-  for (let i = 0; i < 30; i++) {
-    t += 1 / 60;
-    // drive internal loop manually via integrate path — setAudio + ensureLoop won't tick
-    // without rAF, so we sample bounceBounds/amplitude + bounceTarget under AGC instead
+function measureRenderedSwing(signalFn, label) {
+  const { eng, step, flush } = makeClockEngine();
+  const ids = seedMeters(eng);
+
+  // Settle at true without music (~0.5s)
+  flush(30, 1000 / 60);
+
+  // Idle baseline: 2s of idle bounce
+  const idleExtrema = {};
+  ids.forEach((id) => { idleExtrema[id] = { min: Infinity, max: -Infinity }; });
+  for (let i = 0; i < 120; i++) {
+    step(1000 / 60);
+    ids.forEach((id) => {
+      const m = eng.getMeter(id);
+      const deg = vu.pctToDeg(m.posPct);
+      idleExtrema[id].min = Math.min(idleExtrema[id].min, deg);
+      idleExtrema[id].max = Math.max(idleExtrema[id].max, deg);
+    });
   }
-
-  const agc = vu.createAudioAgc({ windowSec: 3.5, minSpan: 0.05 });
-  const idleAmps = {};
-  meters.forEach((id) => {
-    const m = eng.getMeter(id);
-    idleAmps[id] = vu.amplitudeFor(m.truePct, 0.6, null);
+  const idlePp = {};
+  ids.forEach((id) => {
+    idlePp[id] = idleExtrema[id].max - idleExtrema[id].min;
   });
 
-  const swings = {}; // id -> { min, max } of bounceTarget extremes via bipolar
-  meters.forEach((id) => { swings[id] = { min: Infinity, max: -Infinity, ampMin: Infinity, ampMax: -Infinity }; });
+  // Music: 2s settle + 10s measure
+  const musicExtrema = {};
+  const stepDeg = {};
+  ids.forEach((id) => {
+    musicExtrema[id] = { min: Infinity, max: -Infinity };
+    stepDeg[id] = { max: 0, hits: 0, frames: 0 };
+  });
 
-  const dt = 1 / 60;
-  const steps = Math.ceil(seconds / dt);
-  for (let i = 0; i < steps; i++) {
-    t = i * dt;
-    const bands = signalFn(t);
-    agc.push(bands, t);
-    meters.forEach((id, bi) => {
+  const dt = 1000 / 60;
+  const settleFrames = Math.round(2 / (dt / 1000));
+  const measureFrames = Math.round(10 / (dt / 1000));
+  let tSec = 0;
+  let prevDeg = {};
+
+  for (let i = 0; i < settleFrames + measureFrames; i++) {
+    tSec = i * (dt / 1000);
+    const bands = signalFn(tSec);
+    eng.setAudioLevels(bands);
+    step(dt);
+    const measuring = i >= settleFrames;
+    ids.forEach((id) => {
       const m = eng.getMeter(id);
-      const s = agc.sample(bi % bands.length, t);
-      let amp = vu.amplitudeFor(m.truePct, 0.6, s.level01);
-      const idleAmp = idleAmps[id];
-      if (amp <= idleAmp) amp = idleAmp * 1.15;
-      const lo = vu.bounceTarget(m.truePct, amp, -1);
-      const hi = vu.bounceTarget(m.truePct, amp, 1);
-      const spanDeg = ((hi - lo) / 100) * vu.CONFIG.sweepDeg;
-      const st = swings[id];
-      st.min = Math.min(st.min, lo);
-      st.max = Math.max(st.max, hi);
-      st.ampMin = Math.min(st.ampMin, spanDeg);
-      st.ampMax = Math.max(st.ampMax, spanDeg);
-      // Also exercise bipolar mid samples
-      const mid = vu.bounceTarget(m.truePct, amp, s.bipolar);
-      void mid;
+      const deg = vu.pctToDeg(m.posPct);
+      if (measuring) {
+        musicExtrema[id].min = Math.min(musicExtrema[id].min, deg);
+        musicExtrema[id].max = Math.max(musicExtrema[id].max, deg);
+        if (prevDeg[id] != null) {
+          const d = Math.abs(deg - prevDeg[id]);
+          stepDeg[id].max = Math.max(stepDeg[id].max, d);
+          stepDeg[id].frames += 1;
+          if (d >= 1.24) stepDeg[id].hits += 1;
+        }
+      }
+      prevDeg[id] = deg;
     });
   }
 
   eng.destroy();
-  return { swings, idleAmps, label };
+  const result = { label, idlePp, musicPp: {}, stepDeg };
+  ids.forEach((id) => {
+    result.musicPp[id] = musicExtrema[id].max - musicExtrema[id].min;
+  });
+  return result;
 }
 
-describe('vu music AGC (10s × 3 signals)', () => {
-  it('AGC expands quiet compressed tracks', () => {
-    const agc = vu.createAudioAgc({ windowSec: 3, minSpan: 0.05 });
-    // Quiet compressed around 0.12–0.18 with light beat pulses
-    for (let t = 0; t < 4; t += 1 / 60) {
-      const beat = (t % 0.5) < 0.05 ? 0.06 : 0;
-      const base = 0.12 + 0.02 * Math.sin(t * 3);
-      agc.push([base + beat, base * 0.9, base * 1.05, base], t);
-    }
-    const s = agc.sample(0, 4);
-    assert.ok(s.level01 >= 0.45, 'AGC floor level01=' + s.level01);
-    assert.ok(Math.abs(s.bipolar) <= 1);
+function assertRenderedMusic(result) {
+  Object.keys(result.musicPp).forEach((id) => {
+    const pp = result.musicPp[id];
+    const idle = result.idlePp[id];
+    assert.ok(pp >= 8 - 0.35,
+      result.label + '/' + id + ' RENDERED pp=' + pp.toFixed(2) + '° < 8° (idle was ' + idle.toFixed(2) + '°)');
+    assert.ok(pp <= 14 + 0.5,
+      result.label + '/' + id + ' RENDERED pp=' + pp.toFixed(2) + '° > 14°');
+    assert.ok(pp > idle + 0.5,
+      result.label + '/' + id + ' music RENDERED ' + pp.toFixed(2) + '° must exceed idle ' + idle.toFixed(2) + '°');
+    const sd = result.stepDeg[id];
+    assert.ok(sd.max <= 1.35,
+      result.label + '/' + id + ' max step ' + sd.max.toFixed(3) + '° > 1.35°');
+    // Must not ride the per-frame cap constantly
+    const hitRate = sd.frames ? sd.hits / sd.frames : 0;
+    assert.ok(hitRate < 0.25,
+      result.label + '/' + id + ' hit 1.25° cap too often (' + (hitRate * 100).toFixed(1) + '% of frames)');
   });
+}
 
-  function assertMusicSwing(result) {
-    Object.keys(result.swings).forEach((id) => {
-      const st = result.swings[id];
-      const idleSpan = (result.idleAmps[id] * 2 / 100) * vu.CONFIG.sweepDeg;
-      assert.ok(st.ampMin >= 8 - 0.15,
-        result.label + '/' + id + ' min swing ' + st.ampMin.toFixed(2) + '° < 8°');
-      assert.ok(st.ampMax <= 14 + 0.2,
-        result.label + '/' + id + ' max swing ' + st.ampMax.toFixed(2) + '° > 14°');
-      assert.ok(st.ampMin > idleSpan + 0.3,
-        result.label + '/' + id + ' music ' + st.ampMin.toFixed(2) + ' must exceed idle ' + idleSpan.toFixed(2));
-    });
-  }
-
-  it('loud steady signal: every gauge 8–14° over 10s', () => {
-    const r = measureSwing((t) => {
-      // Loud flat spectrum with tiny modulation so AGC still sees a span
+describe('vu music AGC rendered swing (engine tick)', () => {
+  it('loud steady: rendered 8–14° on every gauge over 10s', () => {
+    const r = measureRenderedSwing((t) => {
       const v = 0.85 + 0.08 * Math.sin(t * 6.5);
       return [v, v * 0.95, v * 0.9, v * 0.98];
-    }, 10, 'loud');
-    assertMusicSwing(r);
+    }, 'loud');
+    assertRenderedMusic(r);
   });
 
-  it('dynamic signal: every gauge 8–14° over 10s', () => {
-    const r = measureSwing((t) => {
+  it('dynamic: rendered 8–14° on every gauge over 10s', () => {
+    const r = measureRenderedSwing((t) => {
       const kick = Math.exp(-((t % 0.5) / 0.5) * 8);
       const snare = ((t % 1.0) > 0.5 && (t % 1.0) < 0.58) ? 0.7 : 0.1;
       return [
@@ -138,16 +195,31 @@ describe('vu music AGC (10s × 3 signals)', () => {
         0.1 + 0.4 * Math.abs(Math.sin(t * 9)),
         0.12 + 0.55 * kick * 0.6 + snare * 0.3
       ];
-    }, 10, 'dynamic');
-    assertMusicSwing(r);
+    }, 'dynamic');
+    assertRenderedMusic(r);
   });
 
-  it('quiet compressed + light beat: every gauge 8–14° over 10s', () => {
-    const r = measureSwing((t) => {
+  it('quiet compressed + light beat: rendered 8–14° on every gauge over 10s', () => {
+    const r = measureRenderedSwing((t) => {
       const beat = Math.exp(-((t % 0.55) / 0.55) * 10) * 0.04;
       const base = 0.11 + 0.015 * Math.sin(t * 2.2);
       return [base + beat, base * 0.92 + beat * 0.5, base * 1.04, base + beat * 0.3];
-    }, 10, 'quiet');
-    assertMusicSwing(r);
+    }, 'quiet');
+    assertRenderedMusic(r);
+  });
+
+  it('hold settles exactly on true value while music plays', () => {
+    const { eng, step, flush } = makeClockEngine();
+    seedMeters(eng);
+    flush(30, 1000 / 60);
+    for (let i = 0; i < 60; i++) {
+      eng.setAudioLevels([0.8, 0.7, 0.6, 0.75]);
+      step(1000 / 60);
+    }
+    eng.setHolding('wan', true);
+    flush(45, 1000 / 60);
+    const m = eng.getMeter('wan');
+    assert.ok(Math.abs(m.posPct - m.truePct) < 0.25, 'held wan pos=' + m.posPct + ' true=' + m.truePct);
+    eng.destroy();
   });
 });
