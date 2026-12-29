@@ -425,11 +425,14 @@
 
   function showProgress(job) {
     activeJobId = job && job.id;
-    activeJobTerminal = !!(job && job.status && job.status !== 'running' && job.status !== 'queued');
+    const active = job && (job.status === 'running' || job.status === 'queued' || job.status === 'stopping');
+    activeJobTerminal = !active;
     if (job && job.hostId) {
       linkContext = resolveLinkContext({ hostId: job.hostId, siteId: job.siteId, app: 'network' });
     }
-    setTitle('Updating ' + (job.siteName || 'devices'));
+    setTitle(job.status === 'stopping'
+      ? ('Stopping updates — ' + (job.siteName || 'devices'))
+      : ('Updating ' + (job.siteName || 'devices')));
     renderJobBody(job);
     setFoot(
       '<button type="button" class="btn btn-ghost" data-fw="cancel">Close</button>' +
@@ -451,6 +454,15 @@
     if (job.demo || isDemo()) {
       html += '<p class="firmware-demo-banner"><strong>Demo — no device will be changed</strong></p>';
     }
+    const stopping = job.status === 'stopping' || job.stopResult === 'stopping';
+    if (stopping) {
+      html += '<div class="firmware-stopping-banner" role="status">' +
+        '<p class="firmware-warn"><strong>Stopping…</strong></p>' +
+        '<p class="firmware-warn">' +
+          esc(job.warning || 'A device may already have received the update command; job is stopping, not stopped.') +
+        '</p>' +
+        '</div>';
+    }
     html += '<ul class="firmware-job-items">';
     (job.items || []).forEach((it) => {
       html += '<li><strong>' + esc(it.name) + '</strong> ' +
@@ -466,7 +478,7 @@
         ' of ' + job.summary.total + '</p>';
     }
     setBody(html);
-    announce('Job ' + (job.status || ''));
+    announce(stopping ? 'Stopping — a device may already have received the update' : ('Job ' + (job.status || '')));
   }
 
   function startPoll(jobId) {
@@ -478,7 +490,10 @@
         if (!res || !res.ok || !res.data) return;
         const job = res.data;
         renderJobBody(job);
-        if (job.status !== 'running' && job.status !== 'queued') {
+        if (job.status === 'stopping') {
+          setTitle('Stopping updates — ' + (job.siteName || 'devices'));
+        }
+        if (job.status !== 'running' && job.status !== 'queued' && job.status !== 'stopping') {
           stopPoll();
           showProgress(job); // refresh footer actions (does not re-lock scroll)
           if (hooks.onActivityRefresh) hooks.onActivityRefresh();

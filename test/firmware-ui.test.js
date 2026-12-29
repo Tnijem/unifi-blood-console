@@ -377,6 +377,31 @@ describe('firmware UI regressions', () => {
     assert.equal(unlocks, 1);
   });
 
+  it('stopping dialog shows stopping state and in-flight warning above the footer', () => {
+    api._showProgress({
+      id: 'job-stop',
+      status: 'stopping',
+      stopResult: 'stopping',
+      warning: 'A device may already have received the update command; job is stopping, not stopped.',
+      siteName: 'North Lab',
+      hostId: 'host-north',
+      demo: true,
+      items: [
+        { name: 'AP', status: 'sending', version: '1', targetVersion: '2' },
+        { name: 'SW', status: 'skipped', version: '1', targetVersion: '2' },
+      ],
+      summary: { succeeded: 0, failed: 0, unknown: 0, skipped: 1, total: 2 },
+    });
+    const body = document.getElementById('firmware-modal-body').innerHTML;
+    const foot = document.getElementById('firmware-modal-foot').innerHTML;
+    assert.match(body, /Stopping/i);
+    assert.match(body, /may already have received the update/i);
+    assert.match(body, /firmware-stopping-banner/);
+    // Warning lives in the scrollable body, not the pinned footer.
+    assert.doesNotMatch(foot, /may already have received the update/i);
+    assert.match(foot, /Close/i);
+  });
+
   it('Open UniFi uses the direct console network link when hostId is known', () => {
     const html = api._cloudLink('Open UniFi', {
       hostId: 'host-north',

@@ -9,13 +9,14 @@ const {
   isFirmwareLiveEnabled,
   isFirmwareHostAllowed,
 } = require('../collector/config');
-const { createStore } = require('./firmware-store');
+const { createStore, tryOpenStore } = require('./firmware-store');
 const auth = require('./firmware-auth');
 const unifiFw = require('../collector/sources/unifi-firmware');
 
 const PLAN_TTL_MS = 5 * 60 * 1000;
 const POLL_MS = 60 * 1000;
 const UNKNOWN_AFTER_MS = 20 * 60 * 1000;
+const SEND_HARD_TIMEOUT_MS = 30 * 1000;
 const MAX_ITEMS = 100;
 const MAX_ACTIVE_CONSOLES = 2;
 
@@ -224,10 +225,14 @@ function createFirmwareUpdates(deps) {
   deps = deps || {};
   const cfg = deps.cfg;
   // Test-only pause hooks must be passed explicitly via deps — never env vars.
-  const store = deps.store || createStore(cfg, { hooks: deps.testHooks || null });
+  // Store opens lazily and never when live updates are off (unless injected for tests).
+  let store = deps.store || null;
+  let storeUnavailable = null;
+  const memoryAudit = [];
   const getOverview = deps.getOverviewPayload || (async () => ({}));
   const unifi = deps.unifiFirmware || unifiFw;
   const testHooks = deps.testHooks || null;
+  const sendTimeoutMs = Number(deps.sendTimeoutMs > 0 ? deps.sendTimeoutMs : SEND_HARD_TIMEOUT_MS);
   const demoJobs = new Map();
   const demoPlans = new Map();
   let wakeTimer = null;
@@ -243,6 +248,84 @@ function createFirmwareUpdates(deps) {
 
   function liveOk() {
     return isFirmwareLiveEnabled(cfg);
+  }
+
+  function storeReason() {
+    return storeUnavailable
+      ? (storeUnavailable.error + (storeUnavailable.reason ? ': ' + storeUnavailable.reason : ''))
+      : '';
+  }
+
+  function ensureStore() {
+    if (store) return { ok: true, store: store };
+    if (storeUnavailable) {
+      return { ok: false, error: storeUnavailable.error, reason: storeUnavailable.reason };
+    }
+    // Never open the on-disk store while live updates are disabled.
+    if (!liveOk() && !deps.forceStore) {
+      return {
+        ok: false,
+        error: 'firmware updates unavailable',
+        reason: 'Firmware updates are disabled',
+      };
+    }
+    const opened = tryOpenStore(cfg, { hooks: testHooks || null });
+    if (!opened.ok) {
+      storeUnavailable = { error: opened.error, reason: opened.reason };
+      return { ok: false, error: opened.error, reason: opened.reason };
+    }
+    store = opened.store;
+    return { ok: true, store: store };
+  }
+
+  function requireStore(res, sendJson) {
+    const opened = ensureStore();
+    if (opened.ok) return opened.store;
+    sendJson(res, 503, {
+      error: 'unavailable',
+      reason: opened.reason || opened.error || 'Firmware store unavailable',
+    }, jsonHeaders());
+    return null;
+  }
+
+  function withStoreAudit(event) {
+    const opened = ensureStore();
+    if (opened.ok) {
+      try { opened.store.appendAudit(event); } catch (_) { /* fail closed */ }
+      return;
+    }
+    memoryAudit.unshift(Object.assign({ ts: nowIso() }, event));
+    if (memoryAudit.length > 80) memoryAudit.length = 80;
+  }
+
+  function sendWithHardTimeout(params) {
+    const timeoutMs = sendTimeoutMs;
+    let timer = null;
+    const timed = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        resolve({
+          ok: false,
+          accepted: false,
+          failed: false,
+          unknown: true,
+          reason: 'send timed out',
+          timedOut: true,
+        });
+      }, timeoutMs);
+    });
+    return Promise.race([
+      Promise.resolve()
+        .then(() => unifi.sendUpgradeCommand(cfg, params, deps.transport))
+        .catch(() => ({
+          ok: false,
+          accepted: false,
+          failed: false,
+          unknown: true,
+          reason: 'request failed',
+        }))
+        .finally(() => { if (timer) clearTimeout(timer); }),
+      timed,
+    ]);
   }
 
   function jsonHeaders(extra) {
@@ -403,11 +486,21 @@ function createFirmwareUpdates(deps) {
     const payload = await getOverview();
     const inv = buildInventoryFromOverview(payload);
     const cap = auth.firmwareCapability(cfg, user, { demo: false });
-    const jobs = store.listJobs().filter((j) => !['dismissed'].includes(j.status)).slice(0, 50);
+    const opened = ensureStore();
+    const jobs = opened.ok
+      ? opened.store.listJobs().filter((j) => !['dismissed'].includes(j.status)).slice(0, 50)
+      : [];
+    const unavailable = !opened.ok && liveOk();
+    if (unavailable && cap.canStartUpdates) {
+      cap.canStartUpdates = false;
+      cap.reason = opened.reason || opened.error || 'Firmware store unavailable';
+    }
     sendJson(res, 200, {
       configured: true,
       demo: false,
       liveEnabled: liveOk(),
+      storeAvailable: opened.ok,
+      storeReason: unavailable ? (opened.reason || opened.error || '') : '',
       capabilities: cap,
       sites: inv.sites,
       devices: inv.devices.map((d) => ({
@@ -436,7 +529,8 @@ function createFirmwareUpdates(deps) {
 
   function publicJob(job) {
     if (!job) return null;
-    return {
+    const stopping = job.status === 'stopping';
+    const body = {
       id: job.id,
       status: job.status,
       siteId: job.siteId,
@@ -459,6 +553,11 @@ function createFirmwareUpdates(deps) {
       })),
       summary: job.summary || null,
     };
+    if (stopping) {
+      body.stopResult = 'stopping';
+      body.warning = 'A device may already have received the update command; job is stopping, not stopped.';
+    }
+    return body;
   }
 
   async function handlePostPreview(req, res, ctx) {
@@ -718,7 +817,9 @@ function createFirmwareUpdates(deps) {
       eligible: eligible,
       excluded: excluded,
     };
-    store.savePlan(plan);
+    const planStore = requireStore(res, sendJson);
+    if (!planStore) return;
+    planStore.savePlan(plan);
     sendJson(res, 200, {
       planId: plan.id,
       demo: false,
@@ -831,7 +932,7 @@ function createFirmwareUpdates(deps) {
       };
       demoJobs.set(job.id, job);
       demoPlans.delete(plan.id);
-      store.appendAudit({
+      withStoreAudit({
         kind: 'firmware.confirm',
         demo: true,
         jobId: job.id,
@@ -848,6 +949,8 @@ function createFirmwareUpdates(deps) {
       sendJson(res, 403, { error: 'Updates from NOC are turned off.' }, jsonHeaders());
       return;
     }
+    const liveStore = requireStore(res, sendJson);
+    if (!liveStore) return;
     const hash = requestHash({
       planId: String(body.planId || ''),
       selected,
@@ -855,12 +958,12 @@ function createFirmwareUpdates(deps) {
       acknowledgeSiteOutage: !!body.acknowledgeSiteOutage,
     });
     // Peek plan for gateway ack / eligibility before the create transaction.
-    const planPeek = store.loadPlan(String(body.planId || ''));
+    const planPeek = liveStore.loadPlan(String(body.planId || ''));
     if (!planPeek || planPeek.userKey !== user.key) {
       // Still try createConfirmedJob for idempotent retries after plan consume.
-      const existingIdem = store.lookupIdempotency(user.key, idem);
+      const existingIdem = liveStore.lookupIdempotency(user.key, idem);
       if (existingIdem && existingIdem.requestHash === hash) {
-        const existingJob = store.loadJob(existingIdem.jobId);
+        const existingJob = liveStore.loadJob(existingIdem.jobId);
         sendJson(res, 202, publicJob(existingJob), jsonHeaders());
         return;
       }
@@ -885,7 +988,7 @@ function createFirmwareUpdates(deps) {
       return;
     }
 
-    const created = store.createConfirmedJob({
+    const created = liveStore.createConfirmedJob({
       userKey: user.key,
       user: { provider: user.provider, user: user.user },
       idempotencyKey: idem,
@@ -906,7 +1009,7 @@ function createFirmwareUpdates(deps) {
       return;
     }
     if (!created.idempotent) {
-      store.appendAudit({
+      withStoreAudit({
         kind: 'firmware.confirm',
         jobId: created.job.id,
         user: user.key,
@@ -929,7 +1032,7 @@ function createFirmwareUpdates(deps) {
       job.status = anyFail ? 'failed' : 'succeeded';
       job.updatedAt = nowIso();
       job.summary = summarizeJob(job);
-      store.appendAudit({ kind: 'firmware.completed', demo: true, jobId: job.id, status: job.status });
+      withStoreAudit({ kind: 'firmware.completed', demo: true, jobId: job.id, status: job.status });
       return;
     }
     if (next.status === 'queued') {
@@ -951,12 +1054,12 @@ function createFirmwareUpdates(deps) {
         job.status = 'failed';
         job.updatedAt = nowIso();
         job.summary = summarizeJob(job);
-        store.appendAudit({ kind: 'firmware.item_failed', demo: true, jobId: job.id, device: next.name });
+        withStoreAudit({ kind: 'firmware.item_failed', demo: true, jobId: job.id, device: next.name });
         return;
       }
       next.status = 'accepted';
       job.updatedAt = nowIso();
-      store.appendAudit({ kind: 'firmware.accepted', demo: true, jobId: job.id, device: next.name });
+      withStoreAudit({ kind: 'firmware.accepted', demo: true, jobId: job.id, device: next.name });
       setTimeout(() => advanceDemoJob(jobId), 700);
       return;
     }
@@ -970,7 +1073,7 @@ function createFirmwareUpdates(deps) {
       next.status = 'succeeded';
       next.observedVersion = next.targetVersion;
       job.updatedAt = nowIso();
-      store.appendAudit({ kind: 'firmware.item_succeeded', demo: true, jobId: job.id, device: next.name });
+      withStoreAudit({ kind: 'firmware.item_succeeded', demo: true, jobId: job.id, device: next.name });
       setTimeout(() => advanceDemoJob(jobId), 500);
     }
   }
@@ -998,7 +1101,9 @@ function createFirmwareUpdates(deps) {
       sendJson(res, 200, publicJob(job), jsonHeaders({ 'X-Demo-Mode': 'true' }));
       return;
     }
-    const job = store.loadJob(jobId);
+    const gStore = requireStore(res, sendJson);
+    if (!gStore) return;
+    const job = gStore.loadJob(jobId);
     if (!job) {
       sendJson(res, 404, { error: 'job not found' }, jsonHeaders());
       return;
@@ -1032,7 +1137,7 @@ function createFirmwareUpdates(deps) {
       job.status = inFlight ? 'stopping' : 'stopped';
       job.updatedAt = nowIso();
       job.summary = summarizeJob(job);
-      store.appendAudit({ kind: 'firmware.stop', demo: true, jobId: job.id, user: user.key });
+      withStoreAudit({ kind: 'firmware.stop', demo: true, jobId: job.id, user: user.key });
       const body = publicJob(job);
       body.stopResult = inFlight ? 'stopping' : 'stopped';
       if (inFlight) {
@@ -1042,12 +1147,14 @@ function createFirmwareUpdates(deps) {
       return;
     }
 
-    const stopped = store.stopJob(jobId, 'Stopped by user');
+    const stopStore = requireStore(res, sendJson);
+    if (!stopStore) return;
+    const stopped = stopStore.stopJob(jobId, 'Stopped by user');
     if (!stopped.ok) {
       sendJson(res, 404, { error: 'job not found' }, jsonHeaders());
       return;
     }
-    store.appendAudit({
+    withStoreAudit({
       kind: 'firmware.stop',
       demo: false,
       jobId: jobId,
@@ -1082,12 +1189,14 @@ function createFirmwareUpdates(deps) {
       sendJson(res, 403, { error: 'live updates disabled' }, jsonHeaders());
       return;
     }
-    const job = store.loadJob(jobId);
+    const reStore = requireStore(res, sendJson);
+    if (!reStore) return;
+    const job = reStore.loadJob(jobId);
     if (!job) {
       sendJson(res, 404, { error: 'job not found' }, jsonHeaders());
       return;
     }
-    store.upsertWake({ jobId: job.id, kind: 'poll', dueAt: nowIso() });
+    reStore.upsertWake({ jobId: job.id, kind: 'poll', dueAt: nowIso() });
     ensureWorkers();
     sendJson(res, 200, publicJob(job), jsonHeaders());
   }
@@ -1108,7 +1217,12 @@ function createFirmwareUpdates(deps) {
       sendJson(res, 400, { error: 'confirmCheckedUniFi required' }, jsonHeaders());
       return;
     }
-    const job = demo ? demoJobs.get(jobId) : store.loadJob(jobId);
+    let job = demo ? demoJobs.get(jobId) : null;
+    if (!demo) {
+      const dStore = requireStore(res, sendJson);
+      if (!dStore) return;
+      job = dStore.loadJob(jobId);
+    }
     if (!job) {
       sendJson(res, 404, { error: 'job not found' }, jsonHeaders());
       return;
@@ -1119,17 +1233,22 @@ function createFirmwareUpdates(deps) {
     } else {
       const dismissed = store.dismissJob(jobId);
       if (!dismissed.ok) {
-        sendJson(res, 404, { error: 'job not found' }, jsonHeaders());
+        sendJson(res, dismissed.status || 409, {
+          error: dismissed.error || dismissed.reason || 'cannot dismiss',
+        }, jsonHeaders());
         return;
       }
       Object.assign(job, dismissed.job);
     }
-    store.appendAudit({ kind: 'firmware.dismiss', demo: !!demo, jobId: job.id, user: user.key });
+    withStoreAudit({ kind: 'firmware.dismiss', demo: !!demo, jobId: job.id, user: user.key });
     sendJson(res, 200, publicJob(job), jsonHeaders(demo ? { 'X-Demo-Mode': 'true' } : {}));
   }
 
   function mergeActivityEvents(existing) {
-    const audit = store.readRecentAudit(80);
+    let audit = memoryAudit.slice();
+    if (store) {
+      try { audit = store.readRecentAudit(80).concat(audit); } catch (_) { /* ignore */ }
+    }
     const events = [];
     audit.forEach((a) => {
       if (!a || !a.kind || !String(a.kind).startsWith('firmware.')) return;
@@ -1172,12 +1291,25 @@ function createFirmwareUpdates(deps) {
   function getRuntimeFlags(user, demo) {
     const cap = auth.firmwareCapability(cfg, user, { demo: !!demo });
     const configured = !!(demo || cfg.demoMode || isFirmwareAuthConfigured());
+    let reason = configured ? (cap.reason || '') : 'not configured';
+    let canStart = cap.canStartUpdates;
+    if (!demo && liveOk()) {
+      const opened = ensureStore();
+      if (!opened.ok) {
+        canStart = false;
+        reason = opened.reason || opened.error || 'Firmware store unavailable';
+      }
+    } else if (!demo && !liveOk() && storeUnavailable) {
+      // Updates off: do not open, but surface prior open failure if any.
+      reason = reason || storeReason();
+    }
     return {
       firmwareUpdatesLive: liveOk(),
-      canStartFirmwareUpdates: cap.canStartUpdates,
-      readOnly: cap.readOnlyHeader,
-      firmwareReason: configured ? (cap.reason || '') : 'not configured',
+      canStartFirmwareUpdates: canStart,
+      readOnly: cap.readOnlyHeader || !canStart,
+      firmwareReason: reason,
       firmwareConfigured: configured,
+      storeAvailable: !!(store && !storeUnavailable),
     };
   }
 
@@ -1284,7 +1416,7 @@ function createFirmwareUpdates(deps) {
     if (!current) {
       const done = store.finalizeJobIfComplete(jobId);
       if (done.ok && done.job) {
-        store.appendAudit({
+        withStoreAudit({
           kind: 'firmware.completed',
           jobId: done.job.id,
           status: done.job.status,
@@ -1319,7 +1451,7 @@ function createFirmwareUpdates(deps) {
           status: 'skipped',
           reason: recheck.reason || 'Pre-send recheck failed',
         });
-        store.appendAudit({
+        withStoreAudit({
           kind: 'firmware.recheck_skip',
           jobId: jobId,
           device: current.name,
@@ -1339,11 +1471,11 @@ function createFirmwareUpdates(deps) {
       // Network only after the intent commit (point of no return).
       testPause('before_network_send', { jobId: jobId, itemId: current.id });
 
-      const result = await unifi.sendUpgradeCommand(cfg, {
+      const result = await sendWithHardTimeout({
         hostId: intent.job.hostId,
         internalReference: siteRef,
         mac: current.mac,
-      }, deps.transport);
+      });
 
       let outcome = 'unknown';
       if (result.accepted) outcome = 'accepted';
@@ -1352,16 +1484,18 @@ function createFirmwareUpdates(deps) {
       const recorded = store.recordSendResult(jobId, current.id, {
         outcome: outcome,
         reason: outcome === 'failed' ? 'Update rejected'
-          : (outcome === 'unknown' ? 'No confirmation from controller' : null),
+          : (result.timedOut ? 'Send timed out'
+            : (outcome === 'unknown' ? 'No confirmation from controller' : null)),
       });
+      try { store.clearItemWorker(jobId, current.id); } catch (_) { /* ignore */ }
       if (!recorded.ok) return;
 
       if (outcome === 'accepted') {
-        store.appendAudit({ kind: 'firmware.accepted', jobId: jobId, device: current.name });
+        withStoreAudit({ kind: 'firmware.accepted', jobId: jobId, device: current.name });
       } else if (outcome === 'failed') {
-        store.appendAudit({ kind: 'firmware.rejected', jobId: jobId, device: current.name });
+        withStoreAudit({ kind: 'firmware.rejected', jobId: jobId, device: current.name });
       } else {
-        store.appendAudit({ kind: 'firmware.unknown', jobId: jobId, device: current.name });
+        withStoreAudit({ kind: 'firmware.unknown', jobId: jobId, device: current.name });
       }
 
       store.upsertWake({
@@ -1390,7 +1524,7 @@ function createFirmwareUpdates(deps) {
           store.updateItemStatus(jobId, pollItem.id, ['accepted', 'updating', 'sending'], 'succeeded', {
             observedVersion: d.version,
           });
-          store.appendAudit({ kind: 'firmware.item_succeeded', jobId: jobId, device: pollItem.name });
+          withStoreAudit({ kind: 'firmware.item_succeeded', jobId: jobId, device: pollItem.name });
         } else if (!d.upgrading && d.version && !unifi.versionsMatch(d.version, pollItem.targetVersion) &&
             pollItem.status === 'updating' &&
             pollItem.version && !unifi.versionsMatch(d.version, pollItem.version)) {
@@ -1434,6 +1568,9 @@ function createFirmwareUpdates(deps) {
 
   function ensureWorkers() {
     if (workersStopped || wakeTimer) return;
+    if (!liveOk()) return;
+    const opened = ensureStore();
+    if (!opened.ok || !store) return;
     if (!workerOwned) {
       try {
         workerOwned = store.tryAcquireProcessLock();
@@ -1445,7 +1582,7 @@ function createFirmwareUpdates(deps) {
     try {
       const recovered = store.recoverOrphanedState();
       (recovered.recovered || []).forEach((jobId) => {
-        store.appendAudit({ kind: 'firmware.recovered_unknown', jobId: jobId });
+        withStoreAudit({ kind: 'firmware.recovered_unknown', jobId: jobId });
       });
       store.listJobs().forEach((job) => {
         if (!job || job.demo) return;
@@ -1463,6 +1600,11 @@ function createFirmwareUpdates(deps) {
   }
 
   function startWorkers() {
+    // Never open or run the send worker while live updates are off.
+    if (!liveOk() && !deps.forceStore) {
+      workersStopped = true;
+      return;
+    }
     workersStopped = false;
     ensureWorkers();
   }
@@ -1471,11 +1613,14 @@ function createFirmwareUpdates(deps) {
     workersStopped = true;
     if (wakeTimer) clearInterval(wakeTimer);
     wakeTimer = null;
-    if (workerOwned) {
+    if (workerOwned && store) {
       try { store.releaseProcessLock(); } catch (_) { /* ignore */ }
     }
     workerOwned = false;
-    try { store.close(); } catch (_) { /* ignore */ }
+    if (store) {
+      try { store.close(); } catch (_) { /* ignore */ }
+      store = null;
+    }
   }
 
   return {

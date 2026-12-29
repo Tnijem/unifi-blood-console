@@ -3047,6 +3047,15 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   border-radius: 6px;
 }
 .firmware-warn { color: var(--text-primary); }
+.firmware-stopping-banner {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-inset);
+  border-radius: 6px;
+}
+.firmware-stopping-banner p { margin: 0 0 6px; }
+.firmware-stopping-banner p:last-child { margin-bottom: 0; }
 .firmware-plan-table { width: 100%; margin: 8px 0 14px; }
 .firmware-excluded { margin: 0 0 12px; padding-left: 18px; }
 .firmware-update-btn { min-height: 32px; }

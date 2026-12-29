@@ -74,23 +74,193 @@ function invokePause(hooks, step, detail) {
   }
 }
 
+const META_NAME = 'firmware.store-meta.json';
+const DB_NAME = 'firmware.sqlite';
+
+function firmwarePaths(cfg) {
+  const root = (cfg && cfg.firmwareDir) || path.join((cfg && cfg.dataDir) || '.', 'firmware');
+  return {
+    root: root,
+    dbPath: path.join(root, DB_NAME),
+    metaPath: path.join(root, META_NAME),
+  };
+}
+
+function readStoreMeta(metaPath) {
+  try {
+    if (!fs.existsSync(metaPath)) return null;
+    const raw = fs.readFileSync(metaPath, 'utf8');
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoreMeta(metaPath, patch) {
+  const prev = readStoreMeta(metaPath) || {};
+  const next = Object.assign({}, prev, patch || {}, { updatedAt: nowIso() });
+  atomicWrite(metaPath, next);
+  return next;
+}
+
+/**
+ * Acknowledge a missing store after prior use so a fresh DB may be created.
+ * Never deletes or recreates a damaged file — only clears the missing gate.
+ */
+function acknowledgeMissingStore(cfg) {
+  const paths = firmwarePaths(cfg);
+  ensureDir(paths.root);
+  writeStoreMeta(paths.metaPath, {
+    initialized: false,
+    missingAcknowledged: true,
+    acknowledgedMissingAt: nowIso(),
+  });
+  return { ok: true, metaPath: paths.metaPath };
+}
+
+/**
+ * Open the firmware store without throwing. Never deletes/replaces a damaged DB.
+ */
+function tryOpenStore(cfg, options) {
+  options = options || {};
+  const paths = firmwarePaths(cfg);
+  try {
+    ensureDir(paths.root);
+  } catch (err) {
+    return {
+      ok: false,
+      error: 'firmware store directory unavailable',
+      reason: String(err && err.message || err),
+      dbPath: paths.dbPath,
+      metaPath: paths.metaPath,
+    };
+  }
+
+  const meta = readStoreMeta(paths.metaPath);
+  let st = null;
+  try {
+    st = fs.existsSync(paths.dbPath) ? fs.lstatSync(paths.dbPath) : null;
+  } catch (err) {
+    return {
+      ok: false,
+      error: 'firmware store is unreadable',
+      reason: String(err && err.message || err),
+      dbPath: paths.dbPath,
+      metaPath: paths.metaPath,
+    };
+  }
+
+  if (st && st.isDirectory()) {
+    return {
+      ok: false,
+      error: 'firmware store path is a directory',
+      reason: 'firmware.sqlite is a directory; refusing to open or replace it',
+      dbPath: paths.dbPath,
+      metaPath: paths.metaPath,
+    };
+  }
+
+  if (!st) {
+    if (meta && meta.initialized && !meta.missingAcknowledged) {
+      return {
+        ok: false,
+        error: 'firmware store is missing after prior use',
+        reason: 'An unresolved firmware job may have been lost. An operator must acknowledge before a new store is created.',
+        dbPath: paths.dbPath,
+        metaPath: paths.metaPath,
+      };
+    }
+  }
+
+  let db;
+  try {
+    db = new DatabaseSync(paths.dbPath);
+  } catch (err) {
+    return {
+      ok: false,
+      error: 'firmware store cannot be opened',
+      reason: String(err && err.message || err),
+      dbPath: paths.dbPath,
+      metaPath: paths.metaPath,
+    };
+  }
+
+  try {
+    try { fs.chmodSync(paths.dbPath, 0o600); } catch (_) { /* best effort */ }
+    db.exec('PRAGMA busy_timeout = 8000;');
+    db.exec('PRAGMA synchronous = FULL;');
+    db.exec('PRAGMA journal_mode = DELETE;');
+    db.exec('PRAGMA foreign_keys = ON;');
+    db.prepare('SELECT 1 AS ok').get();
+  } catch (err) {
+    try { db.close(); } catch (_) { /* ignore */ }
+    return {
+      ok: false,
+      error: 'firmware store is corrupt or unreadable',
+      reason: String(err && err.message || err),
+      dbPath: paths.dbPath,
+      metaPath: paths.metaPath,
+    };
+  }
+
+  let store;
+  try {
+    store = buildStore(db, paths, options);
+  } catch (err) {
+    try { db.close(); } catch (_) { /* ignore */ }
+    return {
+      ok: false,
+      error: 'firmware store failed to initialize',
+      reason: String(err && err.message || err),
+      dbPath: paths.dbPath,
+      metaPath: paths.metaPath,
+    };
+  }
+
+  try {
+    writeStoreMeta(paths.metaPath, {
+      initialized: true,
+      initializedAt: (meta && meta.initializedAt) || nowIso(),
+      missingAcknowledged: false,
+    });
+  } catch (err) {
+    try { store.close(); } catch (_) { /* ignore */ }
+    return {
+      ok: false,
+      error: 'firmware store meta cannot be written',
+      reason: String(err && err.message || err),
+      dbPath: paths.dbPath,
+      metaPath: paths.metaPath,
+    };
+  }
+
+  return {
+    ok: true,
+    store: store,
+    dbPath: paths.dbPath,
+    metaPath: paths.metaPath,
+  };
+}
+
 function createStore(cfg, options) {
+  const opened = tryOpenStore(cfg, options);
+  if (!opened.ok) {
+    const err = new Error(opened.error + (opened.reason ? ': ' + opened.reason : ''));
+    err.code = 'FIRMWARE_STORE_UNAVAILABLE';
+    err.reason = opened.reason;
+    throw err;
+  }
+  return opened.store;
+}
+
+function buildStore(db, paths, options) {
   options = options || {};
   // hooks.pause is injectable only via this options object (tests). It is NOT
   // read from environment variables — production env cannot enable pauses.
   const hooks = options.hooks || options.testHooks || null;
-
-  const root = cfg.firmwareDir || path.join(cfg.dataDir, 'firmware');
-  ensureDir(root);
-  const dbPath = path.join(root, 'firmware.sqlite');
-
-  const db = new DatabaseSync(dbPath);
-  try { fs.chmodSync(dbPath, 0o600); } catch (_) { /* best effort */ }
-
-  db.exec('PRAGMA busy_timeout = 8000;');
-  db.exec('PRAGMA synchronous = FULL;');
-  db.exec('PRAGMA journal_mode = DELETE;');
-  db.exec('PRAGMA foreign_keys = ON;');
+  const root = paths.root;
+  const dbPath = paths.dbPath;
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS jobs (
@@ -131,6 +301,8 @@ function createStore(cfg, options) {
       sent_at TEXT,
       send_intent_at TEXT,
       observed_version TEXT,
+      worker_pid INTEGER,
+      worker_starttime TEXT,
       PRIMARY KEY (job_id, id),
       FOREIGN KEY (job_id) REFERENCES jobs(id)
     );
@@ -189,6 +361,17 @@ function createStore(cfg, options) {
     );
   `);
 
+  // Migrate older DBs that predate worker ownership columns.
+  (function migrateItemWorkerColumns() {
+    const cols = db.prepare('PRAGMA table_info(items)').all().map((c) => c.name);
+    if (!cols.includes('worker_pid')) {
+      db.exec('ALTER TABLE items ADD COLUMN worker_pid INTEGER');
+    }
+    if (!cols.includes('worker_starttime')) {
+      db.exec('ALTER TABLE items ADD COLUMN worker_starttime TEXT');
+    }
+  })();
+
   let closed = false;
 
   function withImmediate(fn) {
@@ -226,6 +409,8 @@ function createStore(cfg, options) {
       sentAt: row.sent_at || undefined,
       sendIntentAt: row.send_intent_at || undefined,
       observedVersion: row.observed_version || undefined,
+      workerPid: row.worker_pid != null ? row.worker_pid : undefined,
+      workerStarttime: row.worker_starttime || undefined,
       versionNum: row.version,
       position: row.position,
     };
@@ -625,14 +810,20 @@ function createStore(cfg, options) {
       if (item.status !== 'queued') {
         return { ok: false, reason: 'item not queued', status: item.status };
       }
+      const workerPid = process.pid;
+      const workerStart = processStarttime(process.pid);
       const info = db.prepare(`
-        UPDATE items SET status = 'preparing', claim_token = ?, claimed_at = ?, version = version + 1
+        UPDATE items SET status = 'preparing', claim_token = ?, claimed_at = ?,
+          worker_pid = ?, worker_starttime = ?, version = version + 1
         WHERE job_id = ? AND id = ? AND status = 'queued'
           AND EXISTS (
             SELECT 1 FROM jobs j
             WHERE j.id = ? AND j.status IN ('running','queued') AND j.stop_requested = 0
           )
-      `).run(String(claimToken || ''), nowIso(), jobId, itemId, jobId);
+      `).run(
+        String(claimToken || ''), nowIso(), workerPid, workerStart,
+        jobId, itemId, jobId
+      );
       if (info.changes !== 1) {
         return { ok: false, reason: 'claim lost or superseded' };
       }
@@ -756,7 +947,8 @@ function createStore(cfg, options) {
       ).run(nowIso(), jobId);
 
       db.prepare(`
-        UPDATE items SET status = 'skipped', reason = ?, claim_token = NULL, version = version + 1
+        UPDATE items SET status = 'skipped', reason = ?, claim_token = NULL,
+          worker_pid = NULL, worker_starttime = NULL, version = version + 1
         WHERE job_id = ? AND status IN ('queued','preparing')
       `).run(reason || 'Stopped by user', jobId);
 
@@ -846,9 +1038,16 @@ function createStore(cfg, options) {
         return { ok: false, reason: 'not sending', status: item && item.status };
       }
 
+      // Isolate late results: only this job's sending item; never touch other jobs' MACs.
+      const jobRow = loadJobRow(jobId);
+      if (!jobRow || jobRow.status === 'dismissed') {
+        return { ok: false, reason: 'job dismissed or missing', status: jobRow && jobRow.status };
+      }
+
       if (kind === 'accepted') {
         db.prepare(`
-          UPDATE items SET status = 'accepted', version = version + 1
+          UPDATE items SET status = 'accepted', worker_pid = NULL, worker_starttime = NULL,
+            version = version + 1
           WHERE job_id = ? AND id = ? AND status = 'sending'
         `).run(jobId, itemId);
       } else if (kind === 'failed') {
@@ -857,14 +1056,15 @@ function createStore(cfg, options) {
           WHERE job_id = ? AND id = ? AND status = 'sending'
         `).run(result.reason || 'Update rejected', jobId, itemId);
         db.prepare(`
-          UPDATE items SET status = 'skipped', reason = ?, claim_token = NULL, version = version + 1
+          UPDATE items SET status = 'skipped', reason = ?, claim_token = NULL,
+            worker_pid = NULL, worker_starttime = NULL, version = version + 1
           WHERE job_id = ? AND status IN ('queued','preparing')
         `).run('Stopped after failure', jobId);
         db.prepare(
           "DELETE FROM active_device_macs WHERE job_id = ? AND item_id IN (SELECT id FROM items WHERE job_id = ? AND status = 'skipped')"
         ).run(jobId, jobId);
       } else {
-        // unknown
+        // unknown — keep worker_pid until clearItemWorker so dismiss can see a live owner
         db.prepare(`
           UPDATE items SET status = 'unknown', reason = ?, version = version + 1
           WHERE job_id = ? AND id = ? AND status = 'sending'
@@ -873,7 +1073,8 @@ function createStore(cfg, options) {
           jobId, itemId
         );
         db.prepare(`
-          UPDATE items SET status = 'skipped', reason = ?, claim_token = NULL, version = version + 1
+          UPDATE items SET status = 'skipped', reason = ?, claim_token = NULL,
+            worker_pid = NULL, worker_starttime = NULL, version = version + 1
           WHERE job_id = ? AND status IN ('queued','preparing')
         `).run('Stopped after unknown result — confirm in UniFi before a new job', jobId);
         db.prepare(
@@ -945,17 +1146,69 @@ function createStore(cfg, options) {
     });
   }
 
+  /**
+   * Dismiss releases console lock + MAC reservations in one transaction.
+   * Refused (409) while any item is preparing/sending, or while a live worker
+   * still owns a non-terminal item (pid + starttime). Allowed only when every
+   * item is terminal or unknown AND no live worker owns it.
+   */
+  function clearItemWorker(jobId, itemId) {
+    return withImmediate(() => {
+      db.prepare(
+        'UPDATE items SET worker_pid = NULL, worker_starttime = NULL WHERE job_id = ? AND id = ?'
+      ).run(jobId, itemId);
+      return { ok: true };
+    });
+  }
+
+  /** Test helper: stamp worker ownership without sending. */
+  function setItemWorkerForTest(jobId, itemId, pid, starttime) {
+    return withImmediate(() => {
+      db.prepare(
+        'UPDATE items SET worker_pid = ?, worker_starttime = ? WHERE job_id = ? AND id = ?'
+      ).run(pid == null ? null : pid, starttime == null ? null : String(starttime), jobId, itemId);
+      return { ok: true, job: loadJob(jobId) };
+    });
+  }
+
   function dismissJob(jobId) {
     return withImmediate(() => {
       const job = loadJobRow(jobId);
-      if (!job) return { ok: false, reason: 'job missing' };
+      if (!job) return { ok: false, status: 404, reason: 'job missing', error: 'job not found' };
+
+      const items = db.prepare('SELECT * FROM items WHERE job_id = ?').all(jobId);
+      for (const it of items) {
+        const live = processIsAlive(it.worker_pid, it.worker_starttime);
+        if (it.status === 'preparing' || it.status === 'sending') {
+          return {
+            ok: false,
+            status: 409,
+            reason: 'in_flight',
+            error: live
+              ? 'Cannot dismiss while a device update request may still be in flight'
+              : 'Cannot dismiss while a device is still preparing or sending; wait until it is unknown or finished',
+          };
+        }
+        if (live) {
+          return {
+            ok: false,
+            status: 409,
+            reason: 'worker_alive',
+            error: 'Cannot dismiss while a worker may still own this device; wait for the worker to exit',
+          };
+        }
+      }
+
       db.prepare(
         "UPDATE jobs SET status = 'dismissed', updated_at = ?, version = version + 1 WHERE id = ?"
       ).run(nowIso(), jobId);
+      db.prepare(
+        'UPDATE items SET worker_pid = NULL, worker_starttime = NULL WHERE job_id = ?'
+      ).run(jobId);
       db.prepare('DELETE FROM console_locks WHERE host_id = ? AND job_id = ?').run(job.host_id, jobId);
       db.prepare('DELETE FROM active_device_macs WHERE job_id = ?').run(jobId);
       setJobSummary(jobId);
-      return { ok: true, job: loadJob(jobId) };
+      return { ok: true, status: 200, job: loadJob(jobId) };
     });
   }
 
@@ -1039,7 +1292,7 @@ function createStore(cfg, options) {
             // No send intent recorded — safe to requeue.
             db.prepare(`
               UPDATE items SET status = 'queued', claim_token = NULL, claimed_at = NULL,
-                version = version + 1
+                worker_pid = NULL, worker_starttime = NULL, version = version + 1
               WHERE job_id = ? AND id = ? AND status = 'preparing'
             `).run(job.id, it.id);
           }
@@ -1197,6 +1450,8 @@ function createStore(cfg, options) {
     updateItemStatus,
     finalizeJobIfComplete,
     dismissJob,
+    clearItemWorker,
+    setItemWorkerForTest,
     haltRemaining,
     recoverOrphanedState,
     appendAudit,
@@ -1230,6 +1485,11 @@ function atomicWrite(filePath, data) {
 
 module.exports = {
   createStore,
+  tryOpenStore,
+  acknowledgeMissingStore,
+  firmwarePaths,
+  readStoreMeta,
+  writeStoreMeta,
   atomicWrite,
   ensureDir,
   processStarttime,
