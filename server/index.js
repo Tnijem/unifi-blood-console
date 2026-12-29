@@ -1,0 +1,410 @@
+'use strict';
+
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const { URL } = require('url');
+const { loadConfig } = require('../collector/config');
+const { buildOverviewPayload, collectOnce } = require('../collector/collect');
+const { maskPayload } = require('../collector/mask');
+const { listModels, runSpeedtest } = require('../collector/sources/lmstudio');
+const { writeAgents } = require('../collector/sources/agents');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.map': 'application/json; charset=utf-8',
+};
+
+const READ_ONLY_MSG = {
+  error: 'read-only console: only GET/HEAD allowed, except POST /api/lmstudio/speedtest and authenticated POST /api/ingest/agents',
+};
+
+function parseCookies(header) {
+  const out = {};
+  String(header || '').split(';').forEach((part) => {
+    const i = part.indexOf('=');
+    if (i === -1) return;
+    const k = part.slice(0, i).trim();
+    const v = part.slice(i + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  });
+  return out;
+}
+
+function requestWantsMask(req, url) {
+  const cookies = parseCookies(req.headers.cookie);
+  if (cookies.unifi_console_demo === '1') return true;
+  if (url.searchParams.get('demo') === '1') return true;
+  return false;
+}
+
+function send(res, status, headers, body, headOnly) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(body == null ? '' : String(body));
+  const h = Object.assign({
+    'Content-Length': buf.length,
+    'Cache-Control': 'no-store',
+    'X-Read-Only': 'true',
+  }, headers || {});
+  res.writeHead(status, h);
+  if (headOnly) res.end();
+  else res.end(buf);
+}
+
+function sendJson(res, status, obj, extraHeaders, headOnly) {
+  send(res, status, Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, extraHeaders || {}), JSON.stringify(obj), headOnly);
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > (limit || 65536)) {
+        reject(new Error('body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+function safeJoin(root, rel) {
+  const resolved = path.resolve(root, rel);
+  const base = path.resolve(root);
+  if (resolved !== base && !resolved.startsWith(base + path.sep)) return null;
+  return resolved;
+}
+
+function serveStatic(cfg, urlPath, res, headOnly) {
+  let rel = urlPath;
+  if (rel === '/' || rel === '/index.html') rel = 'index.html';
+  else if (rel.startsWith('/assets/')) rel = rel.slice('/assets/'.length);
+  else return false;
+
+  const file = safeJoin(cfg.webDir, rel);
+  if (!file) {
+    sendJson(res, 400, { error: 'invalid path' }, {}, headOnly);
+    return true;
+  }
+  fs.readFile(file, (err, data) => {
+    if (err) {
+      sendJson(res, 404, { error: 'asset not found' }, {}, headOnly);
+      return;
+    }
+    const ext = path.extname(file).toLowerCase();
+    send(res, 200, { 'Content-Type': MIME[ext] || 'application/octet-stream' }, data, headOnly);
+  });
+  return true;
+}
+
+function createState(cfg) {
+  return {
+    cfg,
+    payload: null,
+    fetchedAt: 0,
+    requests: 0,
+    inflight: null,
+  };
+}
+
+async function refreshPayload(state, force) {
+  const cfg = state.cfg;
+  const now = Date.now();
+  const ageSec = state.fetchedAt ? (now - state.fetchedAt) / 1000 : Infinity;
+  if (!force && state.payload && ageSec < cfg.cacheTtlSec) {
+    return state.payload;
+  }
+  if (state.inflight) return state.inflight;
+  state.inflight = (async () => {
+    let payload;
+    if (cfg.demoMode) {
+      payload = await buildOverviewPayload({ config: cfg, demo: true });
+    } else {
+      payload = await collectOnce({ config: cfg, requests: state.requests });
+    }
+    payload.runtime = Object.assign({}, payload.runtime, {
+      requests: state.requests,
+      cacheAgeSec: 0,
+      demoMode: cfg.demoMode ? true : !!(payload.runtime && payload.runtime.demoMode),
+      port: cfg.port,
+      consoleTitle: cfg.consoleTitle,
+    });
+    state.payload = payload;
+    state.fetchedAt = Date.now();
+    return payload;
+  })();
+  try {
+    return await state.inflight;
+  } finally {
+    state.inflight = null;
+  }
+}
+
+function withRuntime(state, payload, extraDemo) {
+  const age = state.fetchedAt ? Math.floor((Date.now() - state.fetchedAt) / 1000) : 0;
+  const runtime = Object.assign({}, payload.runtime || {}, {
+    requests: state.requests,
+    cacheAgeSec: age,
+    demoMode: extraDemo || !!(payload.runtime && payload.runtime.demoMode) || state.cfg.demoMode,
+    port: state.cfg.port,
+    consoleTitle: state.cfg.consoleTitle,
+    readOnly: true,
+  });
+  return runtime;
+}
+
+function maybeMask(obj, mask) {
+  return mask ? maskPayload(obj) : obj;
+}
+
+function jsonHeaders(demo) {
+  const h = {};
+  if (demo) h['X-Demo-Mode'] = 'true';
+  return h;
+}
+
+function bearerToken(req) {
+  const h = String(req.headers.authorization || '');
+  const m = h.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : '';
+}
+
+async function handleApi(state, req, res, url, headOnly) {
+  const cfg = state.cfg;
+  const mask = cfg.demoMode || requestWantsMask(req, url);
+  const demoHeader = mask;
+  const force = url.searchParams.get('refresh') === '1';
+  const p = url.pathname;
+
+  if (p === '/api/runtime') {
+    const payload = await refreshPayload(state, false);
+    const runtime = withRuntime(state, payload, mask);
+    sendJson(res, 200, maybeMask(runtime, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/overview') {
+    const payload = await refreshPayload(state, force);
+    const body = Object.assign({}, payload, { runtime: withRuntime(state, payload, mask) });
+    sendJson(res, 200, maybeMask(body, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/sites') {
+    const payload = await refreshPayload(state, force);
+    const body = { sites: payload.sites, hosts: payload.hosts, runtime: withRuntime(state, payload, mask) };
+    sendJson(res, 200, maybeMask(body, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/devices') {
+    const payload = await refreshPayload(state, force);
+    const body = { devices: payload.devices, runtime: withRuntime(state, payload, mask) };
+    sendJson(res, 200, maybeMask(body, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/protect') {
+    const payload = await refreshPayload(state, force);
+    const body = Object.assign({}, payload.protect, { runtime: withRuntime(state, payload, mask) });
+    sendJson(res, 200, maybeMask(body, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/access') {
+    const payload = await refreshPayload(state, force);
+    const body = { access: payload.access, runtime: withRuntime(state, payload, mask) };
+    sendJson(res, 200, maybeMask(body, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/topology') {
+    const payload = await refreshPayload(state, force);
+    sendJson(res, 200, maybeMask(payload.topology || { nodes: [], links: [] }, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/tailnet') {
+    const payload = await refreshPayload(state, force);
+    sendJson(res, 200, maybeMask(payload.tailnet || { configured: false, ok: false, devices: [] }, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/traffic') {
+    const payload = await refreshPayload(state, force);
+    sendJson(res, 200, maybeMask(payload.traffic || { sites: [], devices: [] }, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/agents') {
+    const payload = await refreshPayload(state, force);
+    sendJson(res, 200, maybeMask(payload.agents || { items: [] }, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/activity') {
+    const payload = await refreshPayload(state, force);
+    sendJson(res, 200, maybeMask(payload.activity || { events: [] }, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/lmstudio/models') {
+    if (cfg.demoMode) {
+      const payload = await refreshPayload(state, false);
+      const body = payload.lmstudio || { configured: false, reason: 'LM Studio is not used in demo mode' };
+      sendJson(res, 200, body, jsonHeaders(true), headOnly);
+      return;
+    }
+    const body = await listModels(cfg);
+    sendJson(res, 200, maybeMask(body, mask), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  sendJson(res, 404, { error: 'not found' }, jsonHeaders(demoHeader), headOnly);
+}
+
+async function handlePost(state, req, res, url) {
+  const cfg = state.cfg;
+  const p = url.pathname;
+
+  if (p === '/api/lmstudio/speedtest') {
+    let body = {};
+    try {
+      const raw = await readBody(req);
+      body = raw ? JSON.parse(raw) : {};
+    } catch {
+      sendJson(res, 400, { error: 'invalid JSON body' });
+      return;
+    }
+    if (cfg.demoMode) {
+      sendJson(res, 200, {
+        configured: false,
+        available: false,
+        reason: 'LM Studio speedtest is disabled in demo mode',
+      }, { 'X-Demo-Mode': 'true' });
+      return;
+    }
+    const result = await runSpeedtest(cfg, body.model);
+    sendJson(res, 200, result);
+    return;
+  }
+
+  if (p === '/api/ingest/agents') {
+    if (!cfg.ingestToken) {
+      sendJson(res, 405, { error: 'ingest disabled: INGEST_TOKEN is not set' });
+      return;
+    }
+    if (bearerToken(req) !== cfg.ingestToken) {
+      sendJson(res, 401, { error: 'unauthorized' });
+      return;
+    }
+    if (!cfg.agentsIngestPath) {
+      sendJson(res, 400, { error: 'AGENTS_INGEST_PATH is not set' });
+      return;
+    }
+    let payload;
+    try {
+      const raw = await readBody(req, 1024 * 1024);
+      payload = raw ? JSON.parse(raw) : {};
+    } catch {
+      sendJson(res, 400, { error: 'invalid JSON body' });
+      return;
+    }
+    try {
+      fs.mkdirSync(path.dirname(path.resolve(cfg.agentsIngestPath)), { recursive: true });
+      const written = writeAgents(cfg.agentsIngestPath, payload);
+      state.payload = null;
+      sendJson(res, 200, { ok: true, items: written.items.length });
+    } catch (err) {
+      sendJson(res, 500, { error: 'failed to write ingest file', reason: err.message });
+    }
+    return;
+  }
+
+  sendJson(res, 405, READ_ONLY_MSG);
+}
+
+function createServer(options) {
+  const cfg = (options && options.config) || loadConfig(options && options.env);
+  const state = createState(cfg);
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      state.requests += 1;
+      const host = req.headers.host || '127.0.0.1';
+      const url = new URL(req.url || '/', 'http://' + host);
+      const method = req.method || 'GET';
+      const headOnly = method === 'HEAD';
+
+      if (method === 'POST') {
+        if (url.pathname === '/api/lmstudio/speedtest' || url.pathname === '/api/ingest/agents') {
+          await handlePost(state, req, res, url);
+          return;
+        }
+        sendJson(res, 405, READ_ONLY_MSG);
+        return;
+      }
+
+      if (method !== 'GET' && method !== 'HEAD') {
+        sendJson(res, 405, READ_ONLY_MSG);
+        return;
+      }
+
+      if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')) {
+        serveStatic(cfg, url.pathname, res, headOnly);
+        return;
+      }
+
+      if (url.pathname.startsWith('/api/')) {
+        await handleApi(state, req, res, url, headOnly);
+        return;
+      }
+
+      sendJson(res, 404, { error: 'not found' }, {}, headOnly);
+    } catch (err) {
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: 'internal error', reason: err && err.message ? err.message : 'error' });
+      }
+    }
+  });
+
+  server.state = state;
+  server.cfg = cfg;
+  return server;
+}
+
+function startServer(options) {
+  const server = createServer(options);
+  const cfg = server.cfg;
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(cfg.port, '127.0.0.1', () => {
+      const addr = server.address();
+      process.stdout.write(
+        'UniFi Command Console (Node extended) listening on http://127.0.0.1:' + addr.port +
+        (cfg.demoMode ? ' [demo]' : '') + '\n'
+      );
+      resolve(server);
+    });
+  });
+}
+
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error(err && err.stack ? err.stack : err);
+    process.exit(1);
+  });
+}
+
+module.exports = { createServer, startServer, parseCookies, requestWantsMask };

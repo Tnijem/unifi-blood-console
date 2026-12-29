@@ -1,0 +1,20 @@
+{
+  "name": "unifi-command-console",
+  "version": "0.2.0",
+  "private": true,
+  "description": "UniFi Command Console — collector, read-only API, and web UI",
+  "type": "commonjs",
+  "scripts": {
+    "collect": "node collector/collect.js",
+    "start": "node server/index.js",
+    "demo": "UNIFI_DEMO_MODE=1 node server/index.js",
+    "gen:demo": "node tools-gen-demo.js",
+    "gen:fixtures": "node tools-gen-fixtures.js",
+    "test": "node --test test/*.test.js",
+    "test:a11y": "node test/a11y.mjs",
+    "lint": "node --check server/index.js && node --check collector/collect.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
