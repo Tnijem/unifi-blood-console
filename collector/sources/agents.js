@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 
-const STATUSES = new Set(['running', 'scheduled', 'idle', 'failed']);
+const STATUSES = new Set(['running', 'scheduled', 'idle', 'failed', 'unknown']);
 
 function optionalIso(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -38,12 +38,19 @@ function normalizeHistory(history) {
 }
 
 function normalizeItem(item, idx) {
-  const status = STATUSES.has(item && item.status) ? item.status : 'idle';
+  const statusRaw = String((item && item.status) || 'idle').toLowerCase();
+  const status = STATUSES.has(statusRaw) ? statusRaw : 'idle';
+  const statusBasis = item && item.statusBasis ? String(item.statusBasis) : null;
+  const title = item && item.title != null && String(item.title).trim() !== ''
+    ? String(item.title)
+    : '';
   const out = {
     id: String((item && item.id) || 'agent-' + idx),
     name: String((item && item.name) || 'Agent ' + idx),
+    title: title,
     description: String((item && item.description) || ''),
     status,
+    statusBasis: statusBasis,
     updatedAt: (item && item.updatedAt) || null,
     lastRunAt: optionalIso(item && (item.lastRunAt || item.lastRun)),
     nextRunAt: optionalIso(item && (item.nextRunAt || item.nextRun)),
@@ -57,6 +64,11 @@ function normalizeItem(item, idx) {
   out.nextRun = out.nextRunAt;
   out.lastDurationMs = out.durationMs;
   out.recentRuns = out.history;
+  if (item && item.fieldTimes && typeof item.fieldTimes === 'object') {
+    out.fieldTimes = item.fieldTimes;
+    out.routines = item.routines || null;
+    out.lastAssistantMessageAt = optionalIso(item.lastAssistantMessageAt);
+  }
   return out;
 }
 
@@ -96,13 +108,23 @@ function readAgents(ingestPath) {
   }
   const itemsIn = Array.isArray(parsed) ? parsed : (parsed.items || parsed.agents || []);
   const items = itemsIn.map(normalizeItem);
-  return {
+  const staleAfterSec = parsed && !Array.isArray(parsed) && parsed.staleAfterSec != null
+    ? Number(parsed.staleAfterSec)
+    : (parsed && !Array.isArray(parsed) && parsed.source === 'grok-bots-local' ? 720 : null);
+  const out = {
     source: (parsed && parsed.source) || ingestPath,
     available: true,
     configured: true,
     updatedAt: (parsed && parsed.updatedAt) || null,
     items,
   };
+  if (Number.isFinite(staleAfterSec) && staleAfterSec > 0) {
+    out.staleAfterSec = staleAfterSec;
+  }
+  if (parsed && !Array.isArray(parsed) && parsed.source === 'grok-bots-local') {
+    out.monitored = true;
+  }
+  return out;
 }
 
 function writeAgents(ingestPath, payload) {
@@ -112,6 +134,7 @@ function writeAgents(ingestPath, payload) {
     updatedAt: new Date().toISOString(),
     items,
   };
+  if (payload.staleAfterSec != null) out.staleAfterSec = Number(payload.staleAfterSec);
   fs.writeFileSync(ingestPath, JSON.stringify(out, null, 2));
   return out;
 }

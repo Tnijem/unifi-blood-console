@@ -2175,6 +2175,24 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 }
 .agent-row:hover { border-color: var(--border-strong); background: var(--bg-elevated); }
 .agent-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-name-wrap {
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.agent-title {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.agent-last-msg {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
 .agent-meta { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-badge {
   display: inline-flex;
@@ -2189,10 +2207,18 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   text-transform: uppercase;
   border: 1px solid var(--border-hairline);
 }
-.agent-badge.running { color: var(--status-ok); background: var(--status-ok-tint); border-color: transparent; }
-.agent-badge.scheduled { color: var(--accent-cyan); background: var(--accent-cyan-tint); border-color: transparent; }
-.agent-badge.idle { color: var(--text-secondary); background: var(--bg-inset); }
+.agent-badge.running,
+.agent-badge.active-now { color: var(--status-ok); background: var(--status-ok-tint); border-color: transparent; }
+.agent-badge.scheduled,
+.agent-badge.today,
+.agent-badge.this-week { color: var(--accent-cyan); background: var(--accent-cyan-tint); border-color: transparent; }
+.agent-badge.idle,
+.agent-badge.quiet,
+.agent-badge.none,
+.agent-badge.unknown,
+.agent-badge.stale { color: var(--text-secondary); background: var(--bg-inset); }
 .agent-badge.failed { color: var(--status-crit); background: var(--status-crit-tint); border-color: transparent; }
+.agent-card-grid.is-stale-feed .agent-badge { opacity: 0.55; filter: grayscale(0.4); }
 
 /* Activity timeline */
 .activity-timeline {
@@ -2683,10 +2709,55 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 .status-tile.crit .status-tile-val { color: var(--status-crit); }
 .status-tile.idle .status-tile-val { color: var(--text-secondary); }
 
+.agents-activity-note {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.agents-freshness {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.agents-freshness[hidden],
+.agents-activity-note[hidden] { display: none; }
+.agents-freshness.is-stale {
+  color: var(--text-primary);
+  border-color: currentColor;
+  font-weight: 600;
+}
 .agent-card-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+.agent-card-grid-activity {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (min-width: 1400px) {
+  .agent-card-grid-activity { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+.agent-card-compact {
+  gap: 8px;
+  padding: 12px 14px;
+}
+.agents-activity-tiles {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.agents-activity-tiles .status-tile {
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.agents-activity-tiles .status-tile.is-active {
+  border-color: var(--border-strong);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .agent-card {
   appearance: none;
@@ -2791,12 +2862,18 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 
 @media (max-width: 1199px) {
   .agent-card-grid { grid-template-columns: 1fr; }
+  .agent-card-grid-activity { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 1024px) {
   .status-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .agents-activity-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .agent-card-grid-activity { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
   .status-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .agents-activity-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .agent-card-grid-activity { grid-template-columns: 1fr; }
+  .agent-card-compact { padding: 10px 12px; gap: 6px; }
   .agent-stats { grid-template-columns: 1fr; }
   .topology-map.topo-mobile { border-radius: var(--radius-md); }
 }

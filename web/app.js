@@ -31,6 +31,7 @@
     deviceFilter: 'all',
     deviceSearch: '',
     agentsView: 'list',
+    agentsActivityFilter: 'all',
     agentsTableSort: { key: 'name', dir: 'asc' },
     agentsColWidths: {},
     homelab: {
@@ -1578,6 +1579,7 @@
     if (!wasOpen) state.modal.opener = document.activeElement;
     state.modal.title = opts.title;
     state.modal.context = opts.context || 'All Sites';
+    state.modal.agentsModal = !!opts.agentsModal;
     state.modal.columns = opts.columns;
     state.modal.rows = opts.rows;
     state.modal.search = '';
@@ -3655,19 +3657,88 @@
     if (s === 'running' || s === 'active' || s === 'ok') return 'running';
     if (s === 'scheduled' || s === 'queued' || s === 'pending') return 'scheduled';
     if (s === 'failed' || s === 'error' || s === 'crit') return 'failed';
+    if (s === 'unknown') return 'unknown';
+    if (s === 'stale') return 'stale';
     return 'idle';
   }
 
   function agentSev(status) {
-    if (status === 'running') return 'ok';
-    if (status === 'scheduled') return 'warn';
+    if (status === 'running' || status === 'active_now') return 'ok';
+    if (status === 'scheduled' || status === 'today' || status === 'this_week') return 'warn';
     if (status === 'failed') return 'crit';
     return 'idle';
   }
 
+  const ACTIVITY_BADGES = {
+    active_now: { label: 'Active now', cls: 'active-now' },
+    today: { label: 'Today', cls: 'today' },
+    this_week: { label: 'This week', cls: 'this-week' },
+    quiet: { label: 'Quiet', cls: 'quiet' },
+    none: { label: 'No activity recorded', cls: 'none' },
+  };
+
+  function isActivityAgentsFeed(feed) {
+    if (!feed) return false;
+    const items = asArray(feed.items || feed);
+    if (!items.length) return false;
+    return items.every((a) => String(a.statusBasis || '') === 'activity')
+      || String(feed.source || '') === 'grok-bots-local';
+  }
+
+  function agentFeedFreshness() {
+    const feed = state.homelab.agents;
+    if (!feed || !isActivityAgentsFeed(feed)) return null;
+    const at = Date.parse(feed.updatedAt || '');
+    const served = Date.parse(feed.servedAt || '');
+    if (Number.isFinite(served) && feed._clockOffset === undefined) {
+      feed._clockOffset = served - Date.now();
+    }
+    const now = Date.now() + (Number.isFinite(feed._clockOffset) ? feed._clockOffset : 0);
+    const staleAfterMs = (Number.isFinite(Number(feed.staleAfterSec)) ? Number(feed.staleAfterSec) : 720) * 1000;
+    const stale = !Number.isFinite(at) || now - at > staleAfterMs || at - now > 120000;
+    return { stale, at: Number.isFinite(at) ? feed.updatedAt : null, now, staleAfterSec: staleAfterMs / 1000 };
+  }
+
+  function activityBucket(lastRunAt, nowMs) {
+    const t = Date.parse(lastRunAt || '');
+    if (!Number.isFinite(t)) return 'none';
+    const age = nowMs - t;
+    if (age <= 10 * 60 * 1000) return 'active_now';
+    if (age <= 24 * 60 * 60 * 1000) return 'today';
+    if (age <= 7 * 24 * 60 * 60 * 1000) return 'this_week';
+    return 'quiet';
+  }
+
+  function fmtRelativeShort(iso, nowMs) {
+    const t = Date.parse(iso || '');
+    if (!Number.isFinite(t)) return '';
+    const sec = Math.max(0, Math.round((nowMs - t) / 1000));
+    if (sec < 60) return sec + ' sec ago';
+    const min = Math.round(sec / 60);
+    if (min < 60) return min + ' min ago';
+    const hr = Math.round(min / 60);
+    if (hr < 48) return hr + ' hr ago';
+    const day = Math.round(hr / 24);
+    return day + ' day' + (day === 1 ? '' : 's') + ' ago';
+  }
+
   function agentRows() {
+    const freshness = agentFeedFreshness();
+    const activity = !!freshness;
+    const nowMs = freshness ? freshness.now : Date.now();
     return asArray(state.homelab.agents && (state.homelab.agents.items || state.homelab.agents)).map((a, i) => {
-      const status = agentStatus(a.status || a.state);
+      const statusBasis = String(a.statusBasis || (activity ? 'activity' : ''));
+      const lastRun = activity
+        ? (a.lastRun || a.lastRunAt || '')
+        : (a.lastRun || a.lastRunAt || a.updatedAt || a.ts || '');
+      let status;
+      let activityKey = null;
+      if (activity) {
+        activityKey = activityBucket(lastRun, nowMs);
+        status = freshness.stale ? 'stale' : activityKey;
+      } else {
+        status = agentStatus(a.status || a.state);
+      }
       const history = asArray(a.recentRuns || a.history || a.runs).map((r, j) => ({
         id: String(r.id || ('run-' + i + '-' + j)),
         status: agentStatus(r.status || r.state || r.result),
@@ -3676,20 +3747,26 @@
         durationMs: numOrNull(r.durationMs ?? r.duration ?? r.elapsedMs),
         reason: r.reason || r.error || r.failureReason || r.message || r.note || ''
       }));
+      const title = a.title != null ? String(a.title).trim() : '';
       return {
         id: String(a.id || a.name || ('agent-' + i)),
         name: a.name || a.id || 'Agent',
-        site: a.site || a.host || 'Homelab',
+        title: title,
+        site: a.site || a.host || (activity ? 'Shared bot computer' : 'Homelab'),
         status,
+        activityKey,
+        statusBasis,
         sev: agentSev(status),
-        kind: a.kind || a.type || 'Agent',
+        kind: a.kind || a.type || (activity ? 'Grok Bot' : 'Agent'),
         detail: a.detail || a.description || a.message || a.schedule || '',
-        lastRun: a.lastRun || a.lastRunAt || a.updatedAt || a.ts || '',
-        nextRun: a.nextRun || a.nextRunAt || a.scheduledAt || '',
-        durationMs: numOrNull(a.lastDurationMs ?? a.durationMs ?? a.duration),
-        failureReason: a.failureReason || a.lastError || a.error || a.reason || '',
-        history,
-        model: a.model || a.runtime || '—'
+        lastRun,
+        nextRun: activity ? '' : (a.nextRun || a.nextRunAt || a.scheduledAt || ''),
+        durationMs: activity ? null : numOrNull(a.lastDurationMs ?? a.durationMs ?? a.duration),
+        failureReason: activity ? '' : (a.failureReason || a.lastError || a.error || a.reason || ''),
+        history: activity ? [] : history,
+        model: a.model || a.runtime || '—',
+        relativeLast: lastRun ? fmtRelativeShort(lastRun, nowMs) : '',
+        lastExact: lastRun ? fmtDateTimeET(lastRun) : ''
       };
     });
   }
@@ -3711,18 +3788,75 @@
     const shell = $('agents-table-shell');
     const sub = $('agents-summary-sub');
     const summary = $('agents-summary');
+    const note = $('agents-activity-note');
+    const banner = $('agents-freshness');
     if (!list) return;
-    const rows = agentRows();
-    const counts = { running: 0, scheduled: 0, failed: 0, idle: 0 };
-    rows.forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
-    if (sub) {
-      sub.textContent = rows.length
-        ? (rows.length + ' agents · ' + counts.running + ' running · ' + counts.failed + ' failed')
-        : (state.homelab.agentsReason || 'No agent ingest connected');
+    let rows = agentRows();
+    const freshness = agentFeedFreshness();
+    const activity = !!freshness;
+
+    if (note) note.hidden = !activity;
+    if (banner) {
+      banner.hidden = !activity;
+      banner.className = 'agents-freshness' + (freshness && freshness.stale ? ' is-stale' : '');
+      banner.textContent = freshness
+        ? (freshness.stale
+          ? ('Stale feed. Last update: ' + (freshness.at ? fmtDateTimeET(freshness.at) + ' ET' : 'unknown') + '.')
+          : ('Feed updated ' + fmtDateTimeET(freshness.at) + ' ET.'))
+        : '';
     }
+
+    if (activity) {
+      rows = rows.slice().sort((a, b) => {
+        const ta = Date.parse(a.lastRun || '') || 0;
+        const tb = Date.parse(b.lastRun || '') || 0;
+        return tb - ta;
+      });
+    }
+
+    const counts = activity
+      ? { active_now: 0, today: 0, this_week: 0, quiet: 0, none: 0 }
+      : { running: 0, scheduled: 0, failed: 0, idle: 0 };
+    rows.forEach((r) => {
+      const key = activity ? (r.activityKey || 'none') : r.status;
+      counts[key] = (counts[key] || 0) + 1;
+    });
+
+    if (sub) {
+      if (!rows.length) sub.textContent = state.homelab.agentsReason || 'No agent ingest connected';
+      else if (activity) sub.textContent = rows.length + ' bots · sorted by most recent message';
+      else sub.textContent = rows.length + ' agents · ' + counts.running + ' running · ' + counts.failed + ' failed';
+    }
+
     if (summary) {
       if (!rows.length) {
         summary.innerHTML = '';
+      } else if (activity) {
+        const tiles = [
+          ['active_now', 'Active now', 'ok'],
+          ['today', 'Today', 'warn'],
+          ['this_week', 'This week', 'warn'],
+          ['quiet', 'Quiet', 'idle'],
+          ['none', 'No activity', 'idle'],
+        ];
+        const filter = state.agentsActivityFilter || 'all';
+        summary.innerHTML = '<div class="status-tiles agents-activity-tiles">' + tiles.map((t) => {
+          const active = filter === t[0];
+          return '<button type="button" class="status-tile ' + t[2] + (active ? ' is-active' : '') +
+            '" data-agents-filter="' + t[0] + '" aria-pressed="' + active + '">' +
+            '<span class="status-tile-val">' + (counts[t[0]] || 0) + '</span>' +
+            '<span class="status-tile-lbl">' + t[1] + '</span></button>';
+        }).join('') +
+          '<button type="button" class="status-tile idle' + (filter === 'all' ? ' is-active' : '') +
+          '" data-agents-filter="all" aria-pressed="' + (filter === 'all') + '">' +
+          '<span class="status-tile-val">' + rows.length + '</span>' +
+          '<span class="status-tile-lbl">All</span></button></div>';
+        summary.querySelectorAll('[data-agents-filter]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.agentsActivityFilter = btn.getAttribute('data-agents-filter') || 'all';
+            renderAgents();
+          });
+        });
       } else {
         summary.innerHTML =
           '<div class="status-tiles">' +
@@ -3733,6 +3867,12 @@
           '</div>';
       }
     }
+
+    let visible = rows;
+    if (activity && state.agentsActivityFilter && state.agentsActivityFilter !== 'all') {
+      visible = rows.filter((r) => r.activityKey === state.agentsActivityFilter);
+    }
+
     if (!rows.length) {
       list.hidden = false;
       if (shell) shell.hidden = true;
@@ -3743,7 +3883,8 @@
         '</div>';
       return;
     }
-    if (state.agentsView === 'table') {
+
+    if (!activity && state.agentsView === 'table') {
       list.hidden = true;
       if (shell) shell.hidden = false;
       const cols = [
@@ -3771,40 +3912,70 @@
       });
       return;
     }
+
     list.hidden = false;
     if (shell) shell.hidden = true;
-    list.innerHTML = '<div class="agent-card-grid">' + rows.map((r) => {
-      const hist = (r.history || []).slice(0, 5);
-      const histHtml = hist.length
-        ? ('<ol class="agent-history">' + hist.map((h) => (
-            '<li class="' + esc(h.status) + '">' +
-              '<span class="agent-history-status">' + esc(h.status) + '</span>' +
-              '<span class="agent-history-meta">' + esc(h.startedAt ? fmtDateTimeET(h.startedAt) : '—') +
-              (h.durationMs != null ? ' · ' + esc(fmtDurationMs(h.durationMs)) : '') + '</span>' +
-              (h.reason ? '<span class="agent-history-reason">' + esc(h.reason) + '</span>' : '') +
-            '</li>'
-          )).join('') + '</ol>')
-        : '<div class="agent-history-empty">No recent-run history in feed</div>';
-      return (
-        '<button type="button" class="agent-card" data-agent-id="' + esc(r.id) + '">' +
-          '<div class="agent-card-head">' +
-            '<div class="agent-card-title">' +
-              '<span class="agent-name">' + esc(r.name) + '</span>' +
-              '<span class="agent-meta">' + esc(r.kind) + ' · ' + esc(r.site) + '</span>' +
+
+    if (activity) {
+      const staleCls = freshness && freshness.stale ? ' is-stale-feed' : '';
+      list.innerHTML = '<div class="agent-card-grid agent-card-grid-activity' + staleCls + '">' + visible.map((r) => {
+        const badge = ACTIVITY_BADGES[r.activityKey] || ACTIVITY_BADGES.none;
+        const titleHtml = r.title
+          ? '<span class="agent-title">' + esc(r.title) + '</span>'
+          : '';
+        const lastHtml = r.lastRun
+          ? ('<div class="agent-last-msg" title="' + esc(r.lastExact + ' ET') + '">Last message ' +
+              esc(r.relativeLast) + '</div>')
+          : '';
+        return (
+          '<button type="button" class="agent-card agent-card-compact" data-agent-id="' + esc(r.id) + '">' +
+            '<div class="agent-card-head">' +
+              '<div class="agent-card-title">' +
+                '<span class="agent-name agent-name-wrap">' + esc(r.name) + '</span>' +
+                titleHtml +
+              '</div>' +
+              '<span class="agent-badge ' + esc(badge.cls) + (freshness && freshness.stale ? ' stale' : '') + '">' +
+                esc(badge.label) + '</span>' +
             '</div>' +
-            '<span class="agent-badge ' + esc(r.status) + '">' + esc(r.status) + '</span>' +
-          '</div>' +
-          '<div class="agent-stats">' +
-            '<div><span class="kpi-cell-lbl">Last</span><span class="kpi-cell-val">' + esc(r.lastRun ? fmtDateTimeET(r.lastRun) : '—') + '</span></div>' +
-            '<div><span class="kpi-cell-lbl">Next</span><span class="kpi-cell-val">' + esc(r.nextRun ? fmtDateTimeET(r.nextRun) : '—') + '</span></div>' +
-            '<div><span class="kpi-cell-lbl">Duration</span><span class="kpi-cell-val">' + esc(fmtDurationMs(r.durationMs)) + '</span></div>' +
-          '</div>' +
-          (r.failureReason ? '<div class="agent-fail">' + esc(r.failureReason) + '</div>' : '') +
-          (r.detail ? '<div class="agent-detail">' + esc(r.detail) + '</div>' : '') +
-          histHtml +
-        '</button>'
-      );
-    }).join('') + '</div>';
+            lastHtml +
+          '</button>'
+        );
+      }).join('') + '</div>';
+    } else {
+      list.innerHTML = '<div class="agent-card-grid">' + visible.map((r) => {
+        const hist = (r.history || []).slice(0, 5);
+        const histHtml = hist.length
+          ? ('<ol class="agent-history">' + hist.map((h) => (
+              '<li class="' + esc(h.status) + '">' +
+                '<span class="agent-history-status">' + esc(h.status) + '</span>' +
+                '<span class="agent-history-meta">' + esc(h.startedAt ? fmtDateTimeET(h.startedAt) : '—') +
+                (h.durationMs != null ? ' · ' + esc(fmtDurationMs(h.durationMs)) : '') + '</span>' +
+                (h.reason ? '<span class="agent-history-reason">' + esc(h.reason) + '</span>' : '') +
+              '</li>'
+            )).join('') + '</ol>')
+          : '<div class="agent-history-empty">No recent-run history in feed</div>';
+        return (
+          '<button type="button" class="agent-card" data-agent-id="' + esc(r.id) + '">' +
+            '<div class="agent-card-head">' +
+              '<div class="agent-card-title">' +
+                '<span class="agent-name">' + esc(r.name) + '</span>' +
+                '<span class="agent-meta">' + esc(r.kind) + ' · ' + esc(r.site) + '</span>' +
+              '</div>' +
+              '<span class="agent-badge ' + esc(r.status) + '">' + esc(r.status) + '</span>' +
+            '</div>' +
+            '<div class="agent-stats">' +
+              '<div><span class="kpi-cell-lbl">Last</span><span class="kpi-cell-val">' + esc(r.lastRun ? fmtDateTimeET(r.lastRun) : '—') + '</span></div>' +
+              '<div><span class="kpi-cell-lbl">Next</span><span class="kpi-cell-val">' + esc(r.nextRun ? fmtDateTimeET(r.nextRun) : '—') + '</span></div>' +
+              '<div><span class="kpi-cell-lbl">Duration</span><span class="kpi-cell-val">' + esc(fmtDurationMs(r.durationMs)) + '</span></div>' +
+            '</div>' +
+            (r.failureReason ? '<div class="agent-fail">' + esc(r.failureReason) + '</div>' : '') +
+            (r.detail ? '<div class="agent-detail">' + esc(r.detail) + '</div>' : '') +
+            histHtml +
+          '</button>'
+        );
+      }).join('') + '</div>';
+    }
+
     list.querySelectorAll('[data-agent-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const row = rows.find((r) => r.id === btn.getAttribute('data-agent-id'));
@@ -3814,27 +3985,102 @@
   }
 
   function openAgentModal(focus, rows) {
+    const freshness = agentFeedFreshness();
+    const activity = !!freshness;
+    const columns = activity
+      ? [
+          { key: 'name', label: 'Bot', width: 220 },
+          {
+            key: 'status',
+            label: 'Activity',
+            width: 140,
+            render: (r) => {
+              const b = ACTIVITY_BADGES[r.activityKey] || ACTIVITY_BADGES.none;
+              return '<span class="agent-badge ' + esc(b.cls) + '">' + esc(b.label) + '</span>';
+            }
+          },
+          { key: 'title', label: 'Title', width: 180, render: (r) => esc(r.title || '') },
+          {
+            key: 'lastRun',
+            label: 'Last message',
+            width: 180,
+            render: (r) => esc(r.lastRun ? (r.lastExact + ' ET') : '')
+          }
+        ]
+      : [
+          { key: 'name', label: 'Agent', width: 180 },
+          { key: 'status', label: 'Status', width: 120, render: (r) => statusMeta(r.sev, r.status) },
+          { key: 'kind', label: 'Type', width: 110 },
+          { key: 'site', label: 'Host', width: 130 },
+          { key: 'lastRun', label: 'Last', width: 150, render: (r) => esc(r.lastRun ? fmtDateTimeET(r.lastRun) : '—') },
+          { key: 'nextRun', label: 'Next', width: 150, render: (r) => esc(r.nextRun ? fmtDateTimeET(r.nextRun) : '—') },
+          { key: 'durationMs', label: 'Dur', width: 80, render: (r) => esc(fmtDurationMs(r.durationMs)) },
+          { key: 'failureReason', label: 'Failure', width: 200, render: (r) => esc(r.failureReason || '—') },
+          { key: 'detail', label: 'Detail', width: 220 }
+        ];
     openModal({
-      title: 'Homelab Agents',
-      context: 'Ingested agent status',
+      title: activity ? 'Bots' : 'Homelab Agents',
+      context: freshness && freshness.stale
+        ? 'Stale feed. Last update: ' + (freshness.at ? fmtDateTimeET(freshness.at) + ' ET' : 'unknown')
+        : (activity ? 'Last message activity' : 'Ingested agent status'),
+      agentsModal: true,
       rows,
-      columns: [
-        { key: 'name', label: 'Agent', width: 180 },
-        { key: 'status', label: 'Status', width: 120, render: (r) => statusMeta(r.sev, r.status) },
-        { key: 'kind', label: 'Type', width: 110 },
-        { key: 'site', label: 'Host', width: 130 },
-        { key: 'lastRun', label: 'Last', width: 150, render: (r) => esc(r.lastRun ? fmtDateTimeET(r.lastRun) : '—') },
-        { key: 'nextRun', label: 'Next', width: 150, render: (r) => esc(r.nextRun ? fmtDateTimeET(r.nextRun) : '—') },
-        { key: 'durationMs', label: 'Dur', width: 80, render: (r) => esc(fmtDurationMs(r.durationMs)) },
-        { key: 'failureReason', label: 'Failure', width: 200, render: (r) => esc(r.failureReason || '—') },
-        { key: 'detail', label: 'Detail', width: 220 }
-      ]
+      columns
     });
     if (focus) {
       state.modal.selectedId = focus.id;
       renderModalTable();
     }
   }
+
+  let agentsPollBusy = false;
+  let agentsTicks = 0;
+  let agentsShownKey = '';
+  function syncAgentModal() {
+    if (state.modal && state.modal.open && state.modal.agentsModal) {
+      state.modal.rows = agentRows();
+      const f = agentFeedFreshness();
+      state.modal.context = f && f.stale
+        ? ('Stale feed. Last update: ' + (f.at ? fmtDateTimeET(f.at) + ' ET' : 'unknown'))
+        : (f ? 'Last message activity' : 'Ingested agent status');
+      const ctx = $('modal-context');
+      if (ctx) ctx.textContent = state.modal.context;
+      renderModalTable();
+    }
+  }
+  setInterval(async () => {
+    const feed = state.homelab.agents;
+    if (!feed || !isActivityAgentsFeed(feed)) return;
+    const f = agentFeedFreshness();
+    const key = String(feed.updatedAt) + ':' + (f ? f.stale : '') + ':' + feed.available + ':' + Math.floor(Date.now() / 60000);
+    if (key !== agentsShownKey) {
+      agentsShownKey = key;
+      if (state.view === 'agents') renderAgents();
+      syncAgentModal();
+    }
+    agentsTicks++;
+    if (agentsTicks % 4 !== 0 || agentsPollBusy || state.view !== 'agents') return;
+    agentsPollBusy = true;
+    try {
+      const response = await fetch('/api/agents', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) throw new Error('Agents feed unavailable');
+      const data = await response.json();
+      if (data && Array.isArray(data.items)) {
+        const previous = JSON.stringify(Object.assign({}, state.homelab.agents, { servedAt: null, _clockOffset: null }));
+        const current = JSON.stringify(Object.assign({}, data, { servedAt: null, _clockOffset: null }));
+        state.homelab.agents = data;
+        state.homelab.agentsReason = data.reason || '';
+        if (previous !== current) {
+          if (state.view === 'agents') renderAgents();
+          syncAgentModal();
+        }
+      }
+    } catch (_) {
+      // Existing timestamp still makes the displayed feed expire as stale.
+    } finally {
+      agentsPollBusy = false;
+    }
+  }, 15000);
 
   function activityEvents() {
     const events = asArray(state.homelab.activity && (state.homelab.activity.events || state.homelab.activity));
