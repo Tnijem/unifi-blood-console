@@ -150,11 +150,45 @@ describe('topology layout', () => {
     });
     assert.ok(problemLabeled > 0);
     assert.ok(healthyLabeled >= 40, 'expected most/all healthy labeled at 1100px, got ' + healthyLabeled);
-    // Hubs sit center-left / center-right of full width
+    // Hubs sit right so site columns claim the former empty mid strip
     const wan = layout.placed['wan-hub'];
     const tn = layout.placed['tailnet-hub'];
-    assert.ok(wan.x > layout.width * 0.30 && wan.x < layout.width * 0.55, 'Internet hub x=' + wan.x);
-    assert.ok(tn.x > layout.width * 0.55 && tn.x < layout.width * 0.85, 'Tailnet hub x=' + tn.x);
+    assert.ok(wan.x > layout.width * 0.55 && wan.x < layout.width * 0.80, 'Internet hub x=' + wan.x);
+    assert.ok(tn.x > layout.width * 0.70 && tn.x < layout.width * 0.92, 'Tailnet hub x=' + tn.x);
+    assert.ok((tn.x - wan.x) < layout.width * 0.18, 'hub corridor should be tight, gap=' + Math.round(tn.x - wan.x));
+    // ~28-char names fit without ellipsis for typical invented names
+    const sample = Object.values(layout.placed).find((p) => p.node && p.node.kind === 'site' && p.labelBox);
+    assert.ok(sample && sample.labelBox.text.indexOf('…') === -1, 'short site names should not ellipsis');
+  });
+
+  it('bus-routed links never sample inside label boxes (22/51/60 @ 1440 & 1024)', () => {
+    const widths = [1100, 980]; // ≈1440/1024 panel content widths
+    for (const siteCount of [22, 51, 60]) {
+      for (const panelWidth of widths) {
+        const nodes = fleetNodes(siteCount, 13);
+        const layout = topo.layoutTopology(nodes, { mobile: false, panelWidth, showAllLabels: true });
+        assert.ok(layout.buses, 'desktop layout exposes buses');
+        const hits = [];
+        nodes.forEach((n) => {
+          if (n.kind === 'site') {
+            const route = topo.routeLink(n.id, 'wan-hub', layout);
+            assert.ok(route && route.points.length >= 3, 'site route');
+            const cross = topo.linkCrossesLabels(route.points, layout.boxes, 1.5);
+            if (cross) hits.push({ site: n.id, w: panelWidth, n: siteCount, cross: cross.slice(0, 2) });
+          }
+          if (n.kind === 'tailnet' && n.id !== 'tailnet-hub') {
+            const route = topo.routeLink(n.id, 'tailnet-hub', layout);
+            const cross = topo.linkCrossesLabels(route.points, layout.boxes, 1.5);
+            if (cross) hits.push({ peer: n.id, w: panelWidth, n: siteCount, cross: cross.slice(0, 2) });
+          }
+        });
+        // Hub labels must not touch hubs' own approach stubs beyond the disk
+        const wanLb = layout.placed['wan-hub'].labelBox;
+        const wan = layout.placed['wan-hub'];
+        assert.ok(wanLb.y + wanLb.h + 6 <= wan.y - topo.HUB_R, 'Internet label clears hub disk');
+        assert.equal(hits.length, 0, 'link↔label hits: ' + JSON.stringify(hits.slice(0, 4)));
+      }
+    }
   });
 
   it('60 sites: narrow panel may leave healthy unlabeled; showAll labels all without overlaps', () => {

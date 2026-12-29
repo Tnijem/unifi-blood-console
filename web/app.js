@@ -2265,6 +2265,7 @@
     if (prefersReducedMotion() || document.hidden) return;
     const svg = document.querySelector('#topology-map .topology-svg');
     if (!svg || !topoMotion.packets.length) return;
+    const topoApi = window.UniFiTopology;
     topoMotion.running = true;
     let last = performance.now();
     const tick = (now) => {
@@ -2281,7 +2282,11 @@
         const t = p.t;
         let x;
         let y;
-        if (link.mx != null && link.my != null) {
+        if (link.points && link.points.length >= 2 && topoApi && topoApi.pointAlongPolyline) {
+          const pt = topoApi.pointAlongPolyline(link.points, t);
+          x = pt.x;
+          y = pt.y;
+        } else if (link.mx != null && link.my != null) {
           const u = 1 - t;
           x = u * u * link.x1 + 2 * u * t * link.mx + t * t * link.x2;
           y = u * u * link.y1 + 2 * u * t * link.my + t * t * link.y2;
@@ -2809,7 +2814,8 @@
           unlabeledSet.has(n.id) ||
           (p.labelBox == null && !hub && layout.unlabeledIds)
         );
-        const label = hideLabel ? '' : (p.labelBox && p.labelBox.text) || n.name;
+        // Phone list: always the full name (wrap) — never an ellipsis truncation
+        const label = hideLabel ? '' : n.name;
         parts.push(
           '<li class="topology-node' + (hub ? ' topology-hub' : '') + (hideLabel ? ' topology-unlabeled' : '') +
             (n.online ? ' ' + sev : ' offline crit') + '" data-node-id="' + esc(n.id) + '">' +
@@ -2841,6 +2847,7 @@
       host.classList.remove('topo-svg-mode');
     } else {
       parts.push('<svg class="topology-svg" viewBox="0 0 ' + layout.width + ' ' + layout.height + '" role="group" aria-label="Fleet topology" preserveAspectRatio="xMidYMid meet">');
+      const topoApi = window.UniFiTopology;
       links.forEach((l, idx) => {
         const a = layout.placed[l.source];
         const b = layout.placed[l.target];
@@ -2849,12 +2856,31 @@
         const dstNode = nodes.find((n) => n.id === l.target);
         const linkDown = l.status === 'offline' || l.status === 'down' || l.status === 'disconnected';
         const offline = linkDown || (srcNode && !srcNode.online) || (dstNode && !dstNode.online);
-        const cls = 'topology-link ' + (l.kind.indexOf('tail') >= 0 ? 'tailnet' : 'wan') + (offline ? ' offline' : '');
-        const mx = (a.x + b.x) / 2;
-        const my = (a.y + b.y) / 2 + ((idx % 2) ? 18 : -18);
-        const d = 'M ' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + ' Q ' + mx.toFixed(1) + ' ' + my.toFixed(1) + ' ' + b.x.toFixed(1) + ' ' + b.y.toFixed(1);
-        parts.push('<path class="' + cls + '" d="' + d + '" />');
-        topoMotion.links[idx] = { x1: a.x, y1: a.y, x2: b.x, y2: b.y, offline, bytesPerSec: l.bytesPerSec, kind: l.kind, mx, my };
+        const srcSev = srcNode ? (srcNode.online ? (srcNode.sev || nodeSev(srcNode.raw) || 'ok') : 'crit') : 'ok';
+        const dstSev = dstNode ? (dstNode.online ? (dstNode.sev || nodeSev(dstNode.raw) || 'ok') : 'crit') : 'ok';
+        let linkSev = 'ok';
+        if (offline || srcSev === 'crit' || dstSev === 'crit') linkSev = 'crit';
+        else if (srcSev === 'warn' || dstSev === 'warn') linkSev = 'warn';
+        const kindCls = l.kind.indexOf('tail') >= 0 ? 'tailnet' : 'wan';
+        const sevCls = linkSev === 'crit' ? ' offline crit' : (linkSev === 'warn' ? ' warn' : ' ok');
+        const cls = 'topology-link ' + kindCls + sevCls;
+        const routed = topoApi && topoApi.routeLink
+          ? topoApi.routeLink(l.source, l.target, layout)
+          : null;
+        const points = (routed && routed.points) || [{ x: a.x, y: a.y }, { x: b.x, y: b.y }];
+        const d = (routed && routed.d) ||
+          ('M ' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + ' L ' + b.x.toFixed(1) + ' ' + b.y.toFixed(1));
+        parts.push('<path class="' + cls + '" d="' + d + '" data-link-src="' + esc(l.source) + '" data-link-dst="' + esc(l.target) + '" />');
+        topoMotion.links[idx] = {
+          x1: points[0].x,
+          y1: points[0].y,
+          x2: points[points.length - 1].x,
+          y2: points[points.length - 1].y,
+          points,
+          offline,
+          bytesPerSec: l.bytesPerSec,
+          kind: l.kind
+        };
       });
       if (!reduced) {
         links.forEach((l, idx) => {
@@ -2876,17 +2902,20 @@
           unlabeledSet.has(n.id) ||
           (p.labelBox == null && !hub && layout.unlabeledIds)
         );
-        const lb = hideLabel ? null : (p.labelBox || { x: p.x + 12, y: p.y - 6, w: 80, h: 14, text: n.name });
+        const lb = hideLabel ? null : (p.labelBox || { x: p.x + 12, y: p.y - 6, w: 80, h: 14, text: n.name, fullText: n.name });
         const r = hub ? 14 : (n.kind === 'gateway' ? 7 : 10);
         const leftSide = p.labelSide === 'left';
         const anchor = leftSide ? 'end' : 'start';
         const tx = lb ? (leftSide ? (lb.x + lb.w) : lb.x) : p.x;
+        const fullName = (lb && lb.fullText) || n.name;
+        // Full name lives on <g><title> (hover/focus); visible text may be truncated.
         const labelTexts = lb
-          ? ('<text class="topology-node-label" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 12).toFixed(1) + '">' + esc(lb.text || n.name) + '</text>')
+          ? ('<text class="topology-node-label" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 12).toFixed(1) + '">' +
+            esc(lb.text || n.name) + '</text>')
           : '';
         parts.push(
           '<g class="topology-node' + (hub ? ' topology-hub' : '') + (hideLabel ? ' topology-unlabeled' : '') + (n.online ? ' ' + sev : ' offline crit') + '" data-node-id="' + esc(n.id) + '">' +
-            '<title>' + esc(n.name) + '</title>' +
+            '<title>' + esc(fullName) + '</title>' +
             '<circle class="topology-node-disk" tabindex="0" role="button" focusable="true" data-node-id="' + esc(n.id) + '" ' +
               'aria-label="' + esc(n.name + ', ' + n.kind + ', ' + (n.online ? 'online' : 'offline')) + '" ' +
               'cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" />' +

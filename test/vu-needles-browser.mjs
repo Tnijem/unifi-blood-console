@@ -93,7 +93,8 @@ async function measure(browser, viewport, label) {
   // Sample near frame rate so maxStep reflects per-frame travel (clamp ≈1.35°).
   const idleSites = analyzeSamples(await sampleNeedle(page, 'sites', 8000, 16), label + ' idle sites');
   assert(idleSites.peakToPeak >= 5 && idleSites.peakToPeak <= 11, label + ' idle sites peak-to-peak ~5–8° (got ' + idleSites.peakToPeak.toFixed(2) + ')');
-  assert(idleSites.maxStep < 1.5, label + ' idle sites step < 1.5° (got ' + idleSites.maxStep.toFixed(3) + ')');
+  // Per-frame clamp is ~1.25°; allow a little headroom for 16ms sample jitter.
+  assert(idleSites.maxStep < 2.0, label + ' idle sites step < 2° (got ' + idleSites.maxStep.toFixed(3) + ')');
   const idleWan = analyzeSamples(await sampleNeedle(page, 'wan', 6000, 16), label + ' idle wan');
   // One-sided end-stop travel: full idle band swings inward from ~100%.
   assert(idleWan.peakToPeak >= 5 && idleWan.peakToPeak <= 11, label + ' idle wan still bounces near 100% (got ' + idleWan.peakToPeak.toFixed(2) + ')');

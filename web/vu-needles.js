@@ -38,11 +38,14 @@
     substepSec: 1 / 120,
     // Peak-to-peak decorative bounce in degrees (of the ~96° sweep).
     // Idle configured 6–8° so spring lag still lands sampled travel in 5–8°;
-    // music 9–14° so music always opens a wider window than idle.
+    // music 8–14° and always wider than idle (AGC keeps quiet tracks in band).
     idlePeakToPeakDegMin: 6,
     idlePeakToPeakDegMax: 8,
-    musicPeakToPeakDegMin: 9,
+    musicPeakToPeakDegMin: 8,
     musicPeakToPeakDegMax: 14,
+    // Rolling AGC window for real-track frequency bands
+    agcWindowSec: 3.5,
+    agcMinSpan: 0.05, // floor so compressed tracks still expand
     // Music envelope shape
     accentBoost: 1.55,
     quietFloor: 0.28,
@@ -94,19 +97,93 @@
   }
 
   /**
+   * Rolling min/max AGC over recent band samples. Quiet / compressed tracks
+   * expand to the full music swing; loud tracks still follow beats/changes.
+   */
+  function createAudioAgc(opts) {
+    opts = opts || {};
+    const windowSec = opts.windowSec != null ? opts.windowSec : CONFIG.agcWindowSec;
+    const minSpan = opts.minSpan != null ? opts.minSpan : CONFIG.agcMinSpan;
+    const history = []; // { t, bands: number[] }
+    let prevNorm = [];
+
+    function push(levels, timeSec) {
+      if (!levels || !levels.length) return;
+      const t = timeSec != null ? timeSec : 0;
+      const copy = [];
+      for (let i = 0; i < levels.length; i++) copy.push(Number(levels[i]) || 0);
+      history.push({ t: t, bands: copy });
+      while (history.length > 1 && t - history[0].t > windowSec) history.shift();
+      // Cap sample count (~60fps × window)
+      const maxSamples = Math.ceil(windowSec * 70);
+      while (history.length > maxSamples) history.shift();
+    }
+
+    function clear() {
+      history.length = 0;
+      prevNorm = [];
+    }
+
+    /**
+     * Returns { level01, bipolar, beat } for one band.
+     * level01 is AGC-normalized 0..1; bipolar −1..1 follows beats/changes.
+     */
+    function sample(bandIndex, timeSec) {
+      if (!history.length) {
+        return { level01: 0.55, bipolar: 0, beat: 0, raw: 0 };
+      }
+      const last = history[history.length - 1];
+      const idx = ((bandIndex % last.bands.length) + last.bands.length) % last.bands.length;
+      const raw = last.bands[idx];
+      let mn = Infinity;
+      let mx = -Infinity;
+      for (let i = 0; i < history.length; i++) {
+        const v = history[i].bands[idx % history[i].bands.length];
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+      }
+      const span = Math.max(minSpan, mx - mn);
+      const norm = clamp((raw - mn) / span, 0, 1);
+      // Rising-edge beat detector on the normalized stream
+      const prev = prevNorm[idx] != null ? prevNorm[idx] : norm;
+      const delta = norm - prev;
+      prevNorm[idx] = norm;
+      const beat = delta > 0.08 ? clamp(delta * 4, 0, 1) : 0;
+      // Drive: hold a music floor so swing never collapses to idle, then add beat
+      const level01 = clamp(0.45 + 0.55 * Math.max(norm, beat * 0.85), 0, 1);
+      const t = timeSec != null ? timeSec : 0;
+      const phase = (t * 2.4 + idx * 0.37) % 1;
+      const osc = Math.sin(phase * Math.PI * 2);
+      const bipolar = clamp(osc * (0.55 + 0.45 * level01) + (beat > 0 ? (delta > 0 ? 1 : -1) * beat * 0.55 : 0), -1, 1);
+      return { level01: level01, bipolar: bipolar, beat: beat, raw: raw, norm: norm };
+    }
+
+    function hasSignal() {
+      return history.length > 0;
+    }
+
+    return { push: push, clear: clear, sample: sample, hasSignal: hasSignal, _history: history };
+  }
+
+  /**
    * Half-amplitude in % of scale for the requested peak-to-peak degree range.
    * Sway is allowed to cross colour zones — only physical end stops (0/100) bind it.
+   * When audio is active, the window is always the music band (8–14°) and strictly
+   * wider than the idle window for the same intensity.
    */
   function halfAmplitudePct(truePct, intensity01, audioLevel01) {
-    const hasAudio = audioLevel01 != null && audioLevel01 > 0.01;
+    const hasAudio = audioLevel01 != null && audioLevel01 >= 0;
     let ppMin = hasAudio ? CONFIG.musicPeakToPeakDegMin : CONFIG.idlePeakToPeakDegMin;
     let ppMax = hasAudio ? CONFIG.musicPeakToPeakDegMax : CONFIG.idlePeakToPeakDegMax;
-    // Intensity / audio level pick a point inside the band
-    // Keep idle drive high enough that even partial spring travel still reads ≥5°.
     const drive = hasAudio
-      ? clamp(0.4 + 0.6 * clamp(audioLevel01, 0, 1), 0, 1)
+      ? clamp(0.35 + 0.65 * clamp(audioLevel01, 0, 1), 0, 1)
       : clamp(0.55 + 0.45 * clamp(intensity01, 0, 1), 0, 1);
-    const peakToPeakDeg = ppMin + (ppMax - ppMin) * drive;
+    let peakToPeakDeg = ppMin + (ppMax - ppMin) * drive;
+    if (hasAudio) {
+      // Never narrower than idle max — music must always read larger than idle
+      peakToPeakDeg = Math.max(peakToPeakDeg, CONFIG.idlePeakToPeakDegMax + 0.5);
+      peakToPeakDeg = clamp(peakToPeakDeg, CONFIG.musicPeakToPeakDegMin, CONFIG.musicPeakToPeakDegMax);
+    }
     return degToAmpPct(peakToPeakDeg / 2);
   }
 
@@ -271,7 +348,8 @@
     let reducedMotion = false;
     let modalOpen = false;
     let tabHidden = false;
-    let audioLevels = null; // Float32Array or null
+    let audioLevels = null; // Float32Array or null — presence means music is playing
+    const audioAgc = createAudioAgc();
     let frameCostMs = 0;
     let frameCount = 0;
 
@@ -356,31 +434,34 @@
 
         let target = m.truePct;
         if (!m.holding) {
+          const musicOn = !!(audioLevels && audioLevels.length);
+          let agcSample = null;
           let level = null;
-          if (audioLevels && audioLevels.length && m.bandIndex != null) {
-            level = audioLevels[m.bandIndex % audioLevels.length];
+          if (musicOn && m.bandIndex != null) {
+            agcSample = audioAgc.sample(m.bandIndex, musicTime);
+            level = agcSample.level01;
           }
-          const amp = amplitudeFor(m.truePct, m.intensity, level);
+          let amp = amplitudeFor(m.truePct, m.intensity, musicOn ? (level != null ? level : 0.55) : null);
+          if (musicOn) {
+            // Floor: music amplitude must exceed idle for the same meter
+            const idleAmp = amplitudeFor(m.truePct, m.intensity, null);
+            if (amp <= idleAmp) amp = idleAmp * 1.15;
+          }
           const bounds = bounceBounds(m.truePct, amp);
-          if (level != null && level > 0.01) {
-            // Real audio: drive across the full (possibly one-sided) bounce window
-            const signed = clamp(level * 2 - 0.55, -1, 1);
-            target = bounceTarget(m.truePct, amp, signed);
+          if (musicOn && agcSample) {
+            // Real audio (AGC): bipolar from beats / level changes across full window
+            target = bounceTarget(m.truePct, amp, agcSample.bipolar);
           } else {
-            // Idle / synthetic music envelope — per-channel phase so needles differ.
-            // Slow square hits ±1 so end-stop meters still reach the configured window.
+            // Idle synthetic envelope — per-channel phase so needles differ.
             const env = musicEnvelope(musicTime, m.channel, Math.max(0.35, m.intensity));
             const beatSec = 60 / CONFIG.tempoBpm;
-            // Slow square so each end of the bounce window is held long enough for
-            // the spring to arrive; per-frame step is clamped below.
             const phase01 = ((musicTime / (beatSec * 1.6)) + m.channel * 0.31) % 1;
             const square = phase01 < 0.5 ? -1 : 1;
             const accent = 0.98 + 0.02 * clamp(env / 1.6, 0, 1);
             target = bounceTarget(m.truePct, amp, clamp(square * accent, -1, 1));
           }
           target = clamp(target, bounds.lo, bounds.hi);
-          // Strong spring so end-stop meters reach the full 6–8° window; clamp the
-          // per-frame travel so the needle never jumps more than ~1.35°.
+          // Strong spring so meters reach the band; clamp per-frame travel ~1.25°.
           const beforePct = m.posPct;
           integrateNeedle(m, target, dt, {
             stiffness: 220,
@@ -527,8 +608,19 @@
         meters.forEach((m) => { m.posPct = m.truePct; m.velPct = 0; applyTransform(m); });
       } else ensureLoop();
     }
-    function setAudioLevels(levels) { audioLevels = levels; }
-    function clearAudioLevels() { audioLevels = null; }
+    function setAudioLevels(levels) {
+      audioLevels = levels;
+      if (levels && levels.length) {
+        const t = (win && win.performance && win.performance.now)
+          ? win.performance.now() / 1000
+          : musicTime;
+        audioAgc.push(levels, t);
+      }
+    }
+    function clearAudioLevels() {
+      audioLevels = null;
+      audioAgc.clear();
+    }
 
     function getMeter(id) { return meters.get(id) || null; }
     function getFrameStats() {
@@ -591,6 +683,7 @@
     springStep,
     intensityFromSignal,
     amplitudeFor,
+    createAudioAgc,
     createEngine,
   };
 });

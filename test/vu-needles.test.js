@@ -18,7 +18,7 @@ describe('vu-needles ballistics', () => {
     assert.ok(ppDeg <= vu.CONFIG.idlePeakToPeakDegMax + 0.3, 'ppDeg=' + ppDeg);
   });
 
-  it('music amplitude targets ~9–14° peak-to-peak and exceeds idle', () => {
+  it('music amplitude targets ~8–14° peak-to-peak and exceeds idle', () => {
     const half = vu.amplitudeFor(50, 0.5, 0.8);
     const ppDeg = (half * 2 / 100) * vu.CONFIG.sweepDeg;
     assert.ok(ppDeg >= vu.CONFIG.musicPeakToPeakDegMin - 0.3, 'ppDeg=' + ppDeg);

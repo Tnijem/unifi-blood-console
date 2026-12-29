@@ -17,6 +17,7 @@ const DEMO_BASE = process.env.UNIFI_A11Y_BASE || 'http://127.0.0.1:8790';
 const FIXTURE_BASE = process.env.UNIFI_TOPO_FIXTURE_BASE || '';
 const SKINS = ['hifi', 'unifi', 'robbie'];
 const WIDTHS = [1440, 1024, 850, 390];
+const LINK_CHECK_WIDTHS = new Set([1440, 1024]);
 const OUT = path.join(__dirname, '..', 'docs', 'acceptance');
 
 function chromePath() {
@@ -175,6 +176,68 @@ async function measureTopology(page) {
       if (!g.querySelector('.topology-node-label')) problemUnnamed += 1;
     });
 
+    // Sample points along every SVG link path; fail if a sample falls in a label box
+    let linkLabelHits = 0;
+    const linkLabelBad = [];
+    if (svg && !isHtmlList) {
+      const paths = [...svg.querySelectorAll('path.topology-link')];
+      const labels = [...host.querySelectorAll('.topology-node-label')].map((el) => {
+        const b = el.getBoundingClientRect();
+        return { x: b.left, y: b.top, w: b.width, h: b.height, id: (el.closest('.topology-node') || {}).getAttribute?.('data-node-id') || '' };
+      }).filter((r) => r.w > 0 && r.h > 0);
+      function ptIn(px, py, box, pad) {
+        const p = pad == null ? 1.5 : pad;
+        return px >= box.x - p && px <= box.x + box.w + p && py >= box.y - p && py <= box.y + box.h + p;
+      }
+      paths.forEach((path) => {
+        const len = typeof path.getTotalLength === 'function' ? path.getTotalLength() : 0;
+        if (!(len > 0)) return;
+        const samples = 28;
+        for (let i = 0; i <= samples; i++) {
+          const pt = path.getPointAtLength((i / samples) * len);
+          // SVG user → screen via CTM
+          const ctm = path.getScreenCTM && path.getScreenCTM();
+          let sx = pt.x;
+          let sy = pt.y;
+          if (ctm) {
+            sx = ctm.a * pt.x + ctm.c * pt.y + ctm.e;
+            sy = ctm.b * pt.x + ctm.d * pt.y + ctm.f;
+          }
+          for (let li = 0; li < labels.length; li++) {
+            if (ptIn(sx, sy, labels[li], 1.5)) {
+              linkLabelHits += 1;
+              if (linkLabelBad.length < 8) {
+                linkLabelBad.push({
+                  src: path.getAttribute('data-link-src'),
+                  dst: path.getAttribute('data-link-dst'),
+                  label: labels[li].id,
+                });
+              }
+              return; // one hit per path is enough
+            }
+          }
+        }
+      });
+    }
+
+    // Hub labels must not overlap any disk (including their own with clearance)
+    let hubLabelHits = 0;
+    hubs.forEach((g) => {
+      const label = g.querySelector('.topology-node-label');
+      const disk = g.querySelector('.topology-node-disk');
+      if (!label || !disk) return;
+      const lr = rectOf(label);
+      const dr = rectOf(disk);
+      const pad = 4;
+      const diskPad = { x: dr.x - pad, y: dr.y - pad, w: dr.w + pad * 2, h: dr.h + pad * 2 };
+      if (meaningfulOverlap(lr, diskPad)) hubLabelHits += 1;
+      // Also vs other disks
+      diskRects.forEach((odr) => {
+        if (odr.id === (g.getAttribute('data-node-id') || '')) return;
+        if (meaningfulOverlap(lr, odr)) hubLabelHits += 1;
+      });
+    });
+
     return {
       siteCards,
       nodeCount: nodes.length,
@@ -196,6 +259,9 @@ async function measureTopology(page) {
       unlabeledFocusable,
       showAllBtn,
       isHtmlList,
+      linkLabelHits,
+      linkLabelBad,
+      hubLabelHits,
       subText,
     };
   });
@@ -253,6 +319,12 @@ async function runSuite(browser, base, label, opts = {}) {
         if (m.ownDiskHits > 0) failures.push(`${tag}: ${m.ownDiskHits} label↔own-disk (<6px) e.g. ${JSON.stringify(m.ownDiskBad)}`);
         if (m.problemUnnamed > 0) failures.push(`${tag}: ${m.problemUnnamed} problem sites unnamed`);
         if (m.farCount > 0) failures.push(`${tag}: ${m.farCount} labels far from nodes e.g. ${JSON.stringify(m.farLabels)}`);
+        if (LINK_CHECK_WIDTHS.has(width) && !m.isHtmlList) {
+          if (m.linkLabelHits > 0) {
+            failures.push(`${tag}: ${m.linkLabelHits} link path samples inside labels e.g. ${JSON.stringify(m.linkLabelBad)}`);
+          }
+          if (m.hubLabelHits > 0) failures.push(`${tag}: ${m.hubLabelHits} hub label touches a link/node`);
+        }
         // Measure rendered px (getBoundingClientRect / font×SVG scale) — require ≥11px
         // on every width, including phone HTML list.
         if (m.minLabelFont != null && m.minLabelFont < 10.95) {

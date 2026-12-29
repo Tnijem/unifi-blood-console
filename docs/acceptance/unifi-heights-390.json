@@ -2,12 +2,12 @@
   "skin": "unifi",
   "width": 390,
   "heights": {
-    "devices": 4786,
+    "devices": 5103,
     "devices_overflowX": false,
     "agents": 1532,
     "agents_overflowX": false,
     "activity": 929,
     "activity_overflowX": false
   },
-  "capturedAt": "2026-12-29T05:42:23.959Z"
+  "capturedAt": "2026-12-29T06:28:36.698Z"
 }

@@ -519,6 +519,12 @@ html[data-skin="robbie"] body {
   }
   [data-skin="robbie"] #scope-switch {
     max-width: 100%;
-    overflow-x: auto;
+    overflow-x: visible;
+    flex-wrap: wrap;
+    width: auto;
+  }
+  [data-skin="robbie"] #scope-switch .seg-btn {
+    flex: 0 0 auto;
+    width: auto;
   }
 }
