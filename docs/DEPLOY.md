@@ -14,8 +14,8 @@ Do not put API keys, ingest tokens, or `.env` contents in git.
 | Extended (Node) | `node server/index.js` (`npm start`) | Same UniFi overview plus topology, tailnet, traffic, agents, activity, and optional LM Studio. Collector writes `data/snapshots/*.json`. |
 
 Blood stays the UniFi-only binary path. The Node server is the extended homelab dashboard.
-Both bind **127.0.0.1**. Production nginx proxies `noc.nijemtech.com` to port **8787**.
-Run only one of Blood or Node on that port.
+Both bind **127.0.0.1**. Production nginx proxies `noc.nijemtech.com` to the localhost port set by
+`UNIFI_PORT` (see `.env.example` / the host env file). Run only one of Blood or Node on that port.
 
 ## Prerequisites on Morpheus
 
@@ -45,13 +45,14 @@ blood build --release -o ../unifi-console-bin
 ## Safe private trial (Node on a second localhost port)
 
 Use this path to try the Node dashboard on Morpheus **without** taking
-`noc.nijemtech.com` off Blood. Blood keeps port **8787**. Node listens on
-**8788** with its own snapshot directory.
+`noc.nijemtech.com` off Blood. Blood keeps the production `UNIFI_PORT`. Node listens on
+a different trial port with its own snapshot directory.
 
-1. Confirm Blood still owns 8787 and 8788 is free:
+1. Confirm Blood still owns the production port and the trial port is free:
 
    ```bash
-   ss -ltnp | grep -E '8787|8788' || true
+   # Replace <PROD_PORT> / <TRIAL_PORT> with the values from your env files
+   ss -ltnp | grep -E '<PROD_PORT>|<TRIAL_PORT>' || true
    ```
 
 2. Create a private env file for the trial (names only shown; fill values on the host):
@@ -59,7 +60,7 @@ Use this path to try the Node dashboard on Morpheus **without** taking
    ```bash
    mkdir -p /tmp/unifi-console-trial/snapshots
    cat > /tmp/unifi-console-trial.env <<'EOF'
-   UNIFI_PORT=8788
+   UNIFI_PORT=<TRIAL_PORT>
    UNIFI_DATA_DIR=/tmp/unifi-console-trial
    UNIFI_WEB_DIR=./web
    UNIFI_CACHE_TTL_SEC=60
@@ -68,7 +69,7 @@ Use this path to try the Node dashboard on Morpheus **without** taking
    # Leave UNIFI_DEMO_MODE=1 in the trial env to serve fixtures only.
    ```
 
-3. Collect once into the trial data dir, then start Node on 8788 only:
+3. Collect once into the trial data dir, then start Node on the trial port only:
 
    ```bash
    set -a
@@ -81,24 +82,24 @@ Use this path to try the Node dashboard on Morpheus **without** taking
    ```
 
    Record the Node PID printed by the shell (`echo $!` if started in the background)
-   or from `ss -ltnp | grep 8788`.
+   or from `ss -ltnp | grep <TRIAL_PORT>`.
 
 4. View privately. The process binds `127.0.0.1` only.
 
    On Morpheus itself:
 
    ```bash
-   curl -sS -D- http://127.0.0.1:8788/api/runtime -o /tmp/runtime-trial.json
+   curl -sS -D- "http://127.0.0.1:${UNIFI_PORT}/api/runtime" -o /tmp/runtime-trial.json
    ```
 
    From a workstation, use an SSH tunnel and open the local URL:
 
    ```bash
-   ssh -L 8788:127.0.0.1:8788 user@morpheus
-   # then browse http://127.0.0.1:8788
+   ssh -L <TRIAL_PORT>:127.0.0.1:<TRIAL_PORT> user@morpheus
+   # then browse http://127.0.0.1:<TRIAL_PORT>
    ```
 
-   Do **not** point nginx at 8788 for this trial. Production stays on 8787.
+   Do **not** point nginx at the trial port. Production stays on the production `UNIFI_PORT`.
 
 5. Stop the trial without `pkill`. Prefer the supervisor unit if you created one:
 
@@ -109,23 +110,23 @@ Use this path to try the Node dashboard on Morpheus **without** taking
    If you started Node by hand, stop that exact PID:
 
    ```bash
-   ss -ltnp | grep 8788
+   ss -ltnp | grep <TRIAL_PORT>
    kill <PID>
    # wait until the port is free:
-   ss -ltnp | grep 8788 || true
+   ss -ltnp | grep <TRIAL_PORT> || true
    ```
 
-   Confirm Blood is still listening on 8787 and `noc.nijemtech.com` still reports
-   `"language":"Blood"`.
+   Confirm Blood is still listening on the production `UNIFI_PORT` and `noc.nijemtech.com`
+   still reports `"language":"Blood"`.
 
-## Switch production from Blood to Node on 8787
+## Switch production from Blood to Node
 
 Do this only after the private trial looks right. nginx stays unchanged.
 
-1. Confirm what currently owns 8787 and record the PID:
+1. Confirm what currently owns the production `UNIFI_PORT` and record the PID:
 
    ```bash
-   ss -ltnp | grep 8787 || true
+   ss -ltnp | grep <PROD_PORT> || true
    ```
 
 2. Stop Blood with the supervisor unit Morpheus already uses, or with that exact PID.
@@ -135,7 +136,7 @@ Do this only after the private trial looks right. nginx stays unchanged.
    sudo systemctl stop unifi-console
    # or, if Blood was started by hand:
    kill <BLOOD_PID>
-   ss -ltnp | grep 8787 || true
+   ss -ltnp | grep <PROD_PORT> || true
    ```
 
 3. Load the production environment (names only shown here):
@@ -149,9 +150,10 @@ Do this only after the private trial looks right. nginx stays unchanged.
    Required for live UniFi: `UNIFI_SM_API_KEY`.
    Optional: Protect / Access vars, `TAILSCALE_*`, `AGENTS_INGEST_PATH`, `INGEST_TOKEN`,
    `LM_STUDIO_BASE_URL`, `UNIFI_DATA_DIR`, `UNIFI_PORT`, `UNIFI_CACHE_TTL_SEC`.
-   Production `UNIFI_PORT` stays **8787**. Use a data dir that is not the trial dir.
+   Production `UNIFI_PORT` must match the port nginx already proxies to. Use a data dir
+   that is not the trial dir.
 
-4. Collect once, then start Node on localhost:8787:
+4. Collect once, then start Node on `127.0.0.1:$UNIFI_PORT`:
 
    ```bash
    mkdir -p data/snapshots
@@ -168,31 +170,31 @@ Do this only after the private trial looks right. nginx stays unchanged.
 5. Verify locally on Morpheus (before relying on nginx):
 
    ```bash
-   curl -sS -D- http://127.0.0.1:8787/api/runtime -o /tmp/runtime.json
-   curl -sS http://127.0.0.1:8787/api/overview | head
-   curl -sS http://127.0.0.1:8787/api/tailnet | head
+   curl -sS -D- "http://127.0.0.1:${UNIFI_PORT}/api/runtime" -o /tmp/runtime.json
+   curl -sS "http://127.0.0.1:${UNIFI_PORT}/api/overview" | head
+   curl -sS "http://127.0.0.1:${UNIFI_PORT}/api/tailnet" | head
    ```
 
    Expect `X-Read-Only: true` and `Cache-Control: no-store`.
    `GET /api/runtime` should report `"language":"Node"` for the extended server.
 
 6. Confirm the existing nginx vhost still proxies `noc.nijemtech.com` to
-   `http://127.0.0.1:8787`. Reload nginx only if you changed its config (you should not need to).
+   `http://127.0.0.1:$UNIFI_PORT`. Reload nginx only if you changed its config (you should not need to).
 
 Keep the Node process under the same supervisor used previously so it restarts on reboot.
 Point the unit `ExecStart` at `node server/index.js` with `WorkingDirectory` set to the repo
 and `EnvironmentFile` pointing at the host env file.
 
-## Rollback from Node to Blood on 8787
+## Rollback from Node to Blood
 
 1. Record the Node PID, then stop Node with the supervisor unit or that exact PID.
    Do **not** use `pkill`.
 
    ```bash
-   ss -ltnp | grep 8787 || true
+   ss -ltnp | grep <PROD_PORT> || true
    sudo systemctl stop unifi-console
    # or: kill <NODE_PID>
-   ss -ltnp | grep 8787 || true
+   ss -ltnp | grep <PROD_PORT> || true
    ```
 
 2. Start the Blood binary with the same UniFi env vars (Tailscale / LM Studio vars are ignored by Blood):
@@ -205,7 +207,7 @@ and `EnvironmentFile` pointing at the host env file.
 3. Check:
 
    ```bash
-   curl -sS http://127.0.0.1:8787/api/runtime
+   curl -sS "http://127.0.0.1:${UNIFI_PORT}/api/runtime"
    ```
 
    Blood runtime reports `"language":"Blood"`. nginx can stay unchanged.
@@ -218,18 +220,5 @@ To roll forward again, stop Blood by unit or exact PID and start `npm start` as 
   authenticated `POST /api/ingest/agents` when `INGEST_TOKEN` is set.
 - `UNIFI_DEMO_MODE=1` loads `fixtures/demo-full.json` (or `UNIFI_FIXTURES_PATH`) and never calls live APIs.
   If a fixture response still contains a known real host name or domain, the server masks it.
-- Running without root: use the example unit in `docs/systemd/unifi-console.example.service`
-  (`DynamicUser=` + `LoadCredential=`). The collector reads key material from
-  `UNIFI_*_API_KEY_FILE` or `$CREDENTIALS_DIRECTORY` (see README).
-- Query `?demo=1` or cookie `unifi_console_demo=1` masks names, hostnames, IPs, MACs,
-  emails, ISP labels, tailnet domains, and reason strings on the JSON response even when
-  the process is using live snapshots.
-- In request demo mode (`?demo=1` or the cookie), LM Studio speedtest may still run against
-  the configured URL, but the JSON response is masked. Env demo mode keeps speedtest disabled.
-- Snapshot JSON under `data/snapshots/` is git-ignored; do not commit live telemetry.
-
-## What this deploy does not do
-
-- It does not rewrite or replace `unifi-console/main.blood`.
-- It does not change nginx auth for `noc.nijemtech.com`.
-- It does not open the Node port on a public interface; bind remains `127.0.0.1`.
+- The collector never writes credentials into snapshot JSON.
+- Bind remains `127.0.0.1`; do not open the Node port on a public interface.

@@ -11,18 +11,20 @@ describe('vu-needles ballistics', () => {
     assert.ok(Math.abs(vu.degToPct(vu.pctToDeg(42)) - 42) < 1e-9);
   });
 
-  it('idle amplitude targets ~5–8° peak-to-peak (half in % of scale)', () => {
+  it('idle amplitude targets ~6–8° peak-to-peak (half in % of scale)', () => {
     const half = vu.amplitudeFor(50, 0.5, null);
     const ppDeg = (half * 2 / 100) * vu.CONFIG.sweepDeg;
     assert.ok(ppDeg >= vu.CONFIG.idlePeakToPeakDegMin - 0.3, 'ppDeg=' + ppDeg);
     assert.ok(ppDeg <= vu.CONFIG.idlePeakToPeakDegMax + 0.3, 'ppDeg=' + ppDeg);
   });
 
-  it('music amplitude targets ~8–14° peak-to-peak', () => {
+  it('music amplitude targets ~9–14° peak-to-peak and exceeds idle', () => {
     const half = vu.amplitudeFor(50, 0.5, 0.8);
     const ppDeg = (half * 2 / 100) * vu.CONFIG.sweepDeg;
     assert.ok(ppDeg >= vu.CONFIG.musicPeakToPeakDegMin - 0.3, 'ppDeg=' + ppDeg);
     assert.ok(ppDeg <= vu.CONFIG.musicPeakToPeakDegMax + 0.3, 'ppDeg=' + ppDeg);
+    const idleHalf = vu.amplitudeFor(50, 0.5, null);
+    assert.ok(half > idleHalf, 'music halfAmp must exceed idle');
   });
 
   it('sway is not clamped to colour zones (WAN 99.8% still has room below)', () => {
@@ -33,6 +35,33 @@ describe('vu-needles ballistics', () => {
     // Crossing zoneOkAt (85) from an OK reading is allowed
     const mid = vu.bounceBounds(86, vu.amplitudeFor(86, 1, null));
     assert.ok(mid.lo < vu.CONFIG.zoneOkAt, 'may enter warn band: lo=' + mid.lo);
+  });
+
+  it('end-stop meters keep full idle/music peak-to-peak via one-sided bounce', () => {
+    const cases = [0, 1, 50, 97.9, 99.9, 100];
+    for (const pct of cases) {
+      const idleAmp = vu.amplitudeFor(pct, 1, null);
+      const musicAmp = vu.amplitudeFor(pct, 1, 1);
+      const idleB = vu.bounceBounds(pct, idleAmp);
+      const musicB = vu.bounceBounds(pct, musicAmp);
+      const idleSpanDeg = ((idleB.hi - idleB.lo) / 100) * vu.CONFIG.sweepDeg;
+      const musicSpanDeg = ((musicB.hi - musicB.lo) / 100) * vu.CONFIG.sweepDeg;
+      // Configured window is 6–8° idle; sampled UI travel lands in the user-facing 5–8° band.
+      assert.ok(idleSpanDeg >= 5 - 0.05,
+        'idle span @' + pct + ' deg=' + idleSpanDeg.toFixed(2));
+      assert.ok(idleSpanDeg <= vu.CONFIG.idlePeakToPeakDegMax + 0.5,
+        'idle span @' + pct + ' deg=' + idleSpanDeg.toFixed(2));
+      assert.ok(musicSpanDeg >= vu.CONFIG.musicPeakToPeakDegMin - 0.5,
+        'music span @' + pct + ' deg=' + musicSpanDeg.toFixed(2));
+      assert.ok(musicSpanDeg > idleSpanDeg + 0.4,
+        'music must widen swing @' + pct + ' idle=' + idleSpanDeg.toFixed(2) + ' music=' + musicSpanDeg.toFixed(2));
+      // bounceTarget uses the full window
+      const loT = vu.bounceTarget(pct, idleAmp, -1);
+      const hiT = vu.bounceTarget(pct, idleAmp, 1);
+      assert.ok(Math.abs(loT - idleB.lo) < 0.05 && Math.abs(hiT - idleB.hi) < 0.05,
+        'bounceTarget covers bounds @' + pct);
+      assert.ok(idleB.lo >= 0 && idleB.hi <= 100);
+    }
   });
 
   it('parks missing data at rest with zero velocity after integrate toward 0', () => {

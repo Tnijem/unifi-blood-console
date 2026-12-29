@@ -70,8 +70,33 @@ html, body {
     max-width: 100%;
   }
   .topbar-center {
-    flex: 1 1 240px;
+    flex: 1 1 100%;
     max-width: 100%;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  #scope-switch {
+    flex: 1 1 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  #scope-switch .seg-btn[data-scope="protect"] {
+    /* Prefer wrapping the long label onto the next chip row over clipping */
+    white-space: normal;
+    height: auto;
+    min-height: 28px;
+    line-height: 1.2;
+    padding: 4px 10px;
+    text-align: center;
+  }
+}
+@media (max-width: 850px) {
+  #scope-switch .seg-btn[data-scope="protect"]::after {
+    content: none;
+  }
+  #scope-switch .seg-btn[data-scope="protect"] {
+    font-size: 11px;
   }
 }
 
@@ -295,20 +320,21 @@ html, body {
 .gauge-head {
   width: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
+  min-height: 2.6em;
 }
 .gauge-title {
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
   white-space: normal;
   overflow: visible;
   text-overflow: unset;
-  line-height: 1.25;
+  line-height: 1.3;
   max-width: 100%;
   hyphens: auto;
 }
@@ -2214,6 +2240,12 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   .lm-panel { padding: 12px; }
   .topbar-center { width: 100%; }
   #view-switch, #scope-switch { max-width: 100%; }
+  .gauge-title {
+    letter-spacing: 0.02em;
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+  .gauge-head { min-height: 2.8em; }
 }
 
 /* HiFi overrides for new homelab surfaces */
@@ -2328,6 +2360,25 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .site-name,
+  .site-card-oneline .site-name,
+  .site-card-problem .site-name {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.25;
+    max-height: 2.5em;
+  }
+  [data-skin="robbie"] .site-name,
+  [data-skin="robbie"] .site-card-problem .site-name {
+    font-size: 13px;
+    letter-spacing: 0;
+  }
 }
 
 /* Legacy compact grid class kept for older markup */
@@ -2484,8 +2535,56 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   max-height: none;
 }
 .topology-map.topo-mobile .topology-svg {
-  min-height: 0;
-  height: auto;
+  /* Phone uses the HTML list; keep any leftover SVG from scaling down type */
+  display: none;
+}
+.topology-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.topology-list .topology-node {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  margin: 0;
+  padding: 4px 0;
+}
+.topology-list .topology-node-disk {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.6px solid var(--accent-cyan);
+  background: var(--bg-elevated);
+  flex-shrink: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.topology-list .topology-node.offline .topology-node-disk,
+.topology-list .topology-node.crit .topology-node-disk {
+  border-color: var(--status-crit);
+  background: #2A1518;
+}
+.topology-list .topology-node.warn .topology-node-disk { border-color: var(--status-warn); }
+.topology-list .topology-hub .topology-node-disk {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+}
+.topology-list .topology-node-label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  /* Real CSS px — never SVG-scaled */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .topo-count { margin-left: auto; color: var(--text-secondary); }
 .topology-label-controls {

@@ -845,7 +845,7 @@
       },
       {
         id: 'firmware',
-        title: (typeof window !== 'undefined' && window.innerWidth <= 420) ? 'Firmware' : 'Firmware Current',
+        title: 'Firmware Current',
         pct: fwPct,
         missing: totalDev === 0,
         color: outdatedDev > 0 ? 'var(--status-warn)' : 'var(--status-ok)',
@@ -883,7 +883,7 @@
       },
       {
         id: 'access',
-        title: (typeof window !== 'undefined' && window.innerWidth <= 420) ? 'Access' : 'Access & Sensors',
+        title: 'Access & Sensors',
         pct: accPct,
         missing: accAndSens.length === 0,
         color: accAndSens.length === 0 ? 'var(--status-idle)' : accOnline === accAndSens.length ? 'var(--status-ok)' : 'var(--status-warn)',
@@ -2782,92 +2782,144 @@
     const layout = layoutTopology(nodes);
     state.homelab._topoLayout = layout;
     const reduced = prefersReducedMotion();
-    const parts = [];
-    parts.push('<svg class="topology-svg" viewBox="0 0 ' + layout.width + ' ' + layout.height + '" role="group" aria-label="Fleet topology" preserveAspectRatio="xMidYMid meet">');
-    links.forEach((l, idx) => {
-      const a = layout.placed[l.source];
-      const b = layout.placed[l.target];
-      if (!a || !b) return;
-      const srcNode = nodes.find((n) => n.id === l.source);
-      const dstNode = nodes.find((n) => n.id === l.target);
-      const linkDown = l.status === 'offline' || l.status === 'down' || l.status === 'disconnected';
-      const offline = linkDown || (srcNode && !srcNode.online) || (dstNode && !dstNode.online);
-      const cls = 'topology-link ' + (l.kind.indexOf('tail') >= 0 ? 'tailnet' : 'wan') + (offline ? ' offline' : '');
-      const mx = (a.x + b.x) / 2;
-      const my = (a.y + b.y) / 2 + (layout.mode === 'mobile' ? 0 : ((idx % 2) ? 18 : -18));
-      const d = layout.mode === 'mobile'
-        ? ('M ' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + ' L ' + b.x.toFixed(1) + ' ' + b.y.toFixed(1))
-        : ('M ' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + ' Q ' + mx.toFixed(1) + ' ' + my.toFixed(1) + ' ' + b.x.toFixed(1) + ' ' + b.y.toFixed(1));
-      parts.push('<path class="' + cls + '" d="' + d + '" />');
-      topoMotion.links[idx] = { x1: a.x, y1: a.y, x2: b.x, y2: b.y, offline, bytesPerSec: l.bytesPerSec, kind: l.kind, mx, my };
-    });
-    if (!reduced) {
-      links.forEach((l, idx) => {
-        const meta = topoMotion.links[idx];
-        if (!meta || meta.offline) return;
-        const density = Math.max(1, Math.min(4, Math.round((l.bytesPerSec || 8000) / 50000) + 1));
-        for (let i = 0; i < density; i++) {
-          parts.push('<circle class="topology-packet' + (l.kind.indexOf('tail') >= 0 ? ' tailnet' : '') + '" r="3" cx="' + meta.x1 + '" cy="' + meta.y1 + '" />');
-        }
-      });
-    }
     const unlabeledSet = new Set(Array.isArray(layout.unlabeledIds) ? layout.unlabeledIds : []);
-    nodes.forEach((n) => {
-      const p = layout.placed[n.id];
-      if (!p) return;
-      const sev = n.online ? (n.sev || nodeSev(n.raw) || 'ok') : 'crit';
-      const hub = n.kind === 'wan' || n.kind === 'internet' || n.id === 'tailnet-hub' || n.id === layout.wanHubId || n.id === layout.tnHubId;
-      const hideLabel = !state.topoShowAllLabels && (
-        (p.labelBox && p.labelBox.hidden) ||
-        unlabeledSet.has(n.id) ||
-        (p.labelBox == null && !hub && layout.unlabeledIds)
-      );
-      const lb = hideLabel ? null : (p.labelBox || { x: p.x + 12, y: p.y - 6, w: 80, h: 14, text: n.name });
-      const r = hub ? 14 : (n.kind === 'gateway' ? 7 : 10);
-      // Left-side labels hug the disk with end-anchor; right/top/bottom stay start-anchored.
-      // No kind caption under the name — it added height without useful info and collided with disks.
-      const leftSide = p.labelSide === 'left';
-      const anchor = leftSide ? 'end' : 'start';
-      const tx = lb ? (leftSide ? (lb.x + lb.w) : lb.x) : p.x;
-      const labelTexts = lb
-        ? ('<text class="topology-node-label" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 12).toFixed(1) + '">' + esc(lb.text || n.name) + '</text>')
-        : '';
-      parts.push(
-        '<g class="topology-node' + (hub ? ' topology-hub' : '') + (hideLabel ? ' topology-unlabeled' : '') + (n.online ? ' ' + sev : ' offline crit') + '" data-node-id="' + esc(n.id) + '">' +
-          '<title>' + esc(n.name) + '</title>' +
-          '<circle class="topology-node-disk" tabindex="0" role="button" focusable="true" data-node-id="' + esc(n.id) + '" ' +
-            'aria-label="' + esc(n.name + ', ' + n.kind + ', ' + (n.online ? 'online' : 'offline')) + '" ' +
-            'cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" />' +
-          labelTexts +
-        '</g>'
-      );
-    });
-    parts.push('</svg>');
     const siteCount = nodes.filter((n) => n.kind === 'site').length;
     const peerCount = nodes.filter((n) => n.kind === 'tailnet' && n.id !== 'tailnet-hub').length;
     const unlabeledCount = unlabeledSet.size || (Array.isArray(layout.unlabeledIds) ? layout.unlabeledIds.length : 0);
-    parts.push('<div class="topology-legend"><span><i class="topology-swatch" aria-hidden="true"></i> WAN</span><span><i class="topology-swatch tailnet" aria-hidden="true"></i> Tailnet</span><span><i class="topology-swatch offline" aria-hidden="true"></i> Offline</span><span class="topo-count">' + siteCount + ' sites · ' + peerCount + ' tailnet hosts</span></div>');
-    if (unlabeledCount > 0 || state.topoShowAllLabels) {
-      parts.push(
-        '<div class="topology-label-controls">' +
-          '<button type="button" class="btn btn-ghost" id="topology-show-all-labels" aria-pressed="' + !!state.topoShowAllLabels + '">' +
-            (state.topoShowAllLabels ? 'Auto-hide dense labels' : 'Show all labels') +
-          '</button>' +
-          (state.topoShowAllLabels
-            ? '<span class="section-sub">All labels shown</span>'
-            : '<span class="section-sub">' + unlabeledCount + ' healthy nodes unlabeled — name on hover, focus, or tap</span>') +
-        '</div>'
-      );
+    const parts = [];
+
+    // Phone: HTML list at real CSS type size — never a scaled-down SVG.
+    if (layout.mode === 'mobile') {
+      const order = Object.keys(layout.placed);
+      // Prefer layout order by y then hubs first
+      order.sort((a, b) => {
+        const pa = layout.placed[a];
+        const pb = layout.placed[b];
+        return (pa.y - pb.y) || (pa.x - pb.x);
+      });
+      parts.push('<ul class="topology-list" role="list" aria-label="Fleet topology">');
+      order.forEach((id) => {
+        const n = nodes.find((x) => x.id === id) || layout.placed[id].node;
+        if (!n) return;
+        const p = layout.placed[id];
+        const sev = n.online ? (n.sev || nodeSev(n.raw) || 'ok') : 'crit';
+        const hub = n.kind === 'wan' || n.kind === 'internet' || n.id === 'tailnet-hub' || n.id === layout.wanHubId || n.id === layout.tnHubId;
+        const hideLabel = !state.topoShowAllLabels && (
+          (p.labelBox && p.labelBox.hidden) ||
+          unlabeledSet.has(n.id) ||
+          (p.labelBox == null && !hub && layout.unlabeledIds)
+        );
+        const label = hideLabel ? '' : (p.labelBox && p.labelBox.text) || n.name;
+        parts.push(
+          '<li class="topology-node' + (hub ? ' topology-hub' : '') + (hideLabel ? ' topology-unlabeled' : '') +
+            (n.online ? ' ' + sev : ' offline crit') + '" data-node-id="' + esc(n.id) + '">' +
+            '<button type="button" class="topology-node-disk" data-node-id="' + esc(n.id) + '" ' +
+              'aria-label="' + esc(n.name + ', ' + n.kind + ', ' + (n.online ? 'online' : 'offline')) + '"></button>' +
+            (label ? '<span class="topology-node-label">' + esc(label) + '</span>' : '<span class="skip-link">' + esc(n.name) + '</span>') +
+          '</li>'
+        );
+      });
+      parts.push('</ul>');
+      parts.push('<div class="topology-legend"><span><i class="topology-swatch" aria-hidden="true"></i> WAN</span><span><i class="topology-swatch tailnet" aria-hidden="true"></i> Tailnet</span><span><i class="topology-swatch offline" aria-hidden="true"></i> Offline</span><span class="topo-count">' + siteCount + ' sites · ' + peerCount + ' tailnet hosts</span></div>');
+      if (unlabeledCount > 0 || state.topoShowAllLabels) {
+        parts.push(
+          '<div class="topology-label-controls">' +
+            '<button type="button" class="btn btn-ghost" id="topology-show-all-labels" aria-pressed="' + !!state.topoShowAllLabels + '">' +
+              (state.topoShowAllLabels ? 'Auto-hide dense labels' : 'Show all labels') +
+            '</button></div>'
+        );
+      }
+      if (graph.synthesized) {
+        parts.push('<div class="honest-note" style="margin:0 14px 12px">Topology feed unavailable' +
+          (state.homelab.topologyReason ? ' (' + esc(state.homelab.topologyReason) + ')' : '') +
+          '. List is drawn from Site Manager sites and Tailscale peers only.</div>');
+      }
+      host.innerHTML = parts.join('');
+      host.setAttribute('role', 'group');
+      host.setAttribute('aria-label', 'Fleet topology list');
+      host.classList.add('topo-mobile');
+      host.classList.remove('topo-svg-mode');
+    } else {
+      parts.push('<svg class="topology-svg" viewBox="0 0 ' + layout.width + ' ' + layout.height + '" role="group" aria-label="Fleet topology" preserveAspectRatio="xMidYMid meet">');
+      links.forEach((l, idx) => {
+        const a = layout.placed[l.source];
+        const b = layout.placed[l.target];
+        if (!a || !b) return;
+        const srcNode = nodes.find((n) => n.id === l.source);
+        const dstNode = nodes.find((n) => n.id === l.target);
+        const linkDown = l.status === 'offline' || l.status === 'down' || l.status === 'disconnected';
+        const offline = linkDown || (srcNode && !srcNode.online) || (dstNode && !dstNode.online);
+        const cls = 'topology-link ' + (l.kind.indexOf('tail') >= 0 ? 'tailnet' : 'wan') + (offline ? ' offline' : '');
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2 + ((idx % 2) ? 18 : -18);
+        const d = 'M ' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + ' Q ' + mx.toFixed(1) + ' ' + my.toFixed(1) + ' ' + b.x.toFixed(1) + ' ' + b.y.toFixed(1);
+        parts.push('<path class="' + cls + '" d="' + d + '" />');
+        topoMotion.links[idx] = { x1: a.x, y1: a.y, x2: b.x, y2: b.y, offline, bytesPerSec: l.bytesPerSec, kind: l.kind, mx, my };
+      });
+      if (!reduced) {
+        links.forEach((l, idx) => {
+          const meta = topoMotion.links[idx];
+          if (!meta || meta.offline) return;
+          const density = Math.max(1, Math.min(4, Math.round((l.bytesPerSec || 8000) / 50000) + 1));
+          for (let i = 0; i < density; i++) {
+            parts.push('<circle class="topology-packet' + (l.kind.indexOf('tail') >= 0 ? ' tailnet' : '') + '" r="3" cx="' + meta.x1 + '" cy="' + meta.y1 + '" />');
+          }
+        });
+      }
+      nodes.forEach((n) => {
+        const p = layout.placed[n.id];
+        if (!p) return;
+        const sev = n.online ? (n.sev || nodeSev(n.raw) || 'ok') : 'crit';
+        const hub = n.kind === 'wan' || n.kind === 'internet' || n.id === 'tailnet-hub' || n.id === layout.wanHubId || n.id === layout.tnHubId;
+        const hideLabel = !state.topoShowAllLabels && (
+          (p.labelBox && p.labelBox.hidden) ||
+          unlabeledSet.has(n.id) ||
+          (p.labelBox == null && !hub && layout.unlabeledIds)
+        );
+        const lb = hideLabel ? null : (p.labelBox || { x: p.x + 12, y: p.y - 6, w: 80, h: 14, text: n.name });
+        const r = hub ? 14 : (n.kind === 'gateway' ? 7 : 10);
+        const leftSide = p.labelSide === 'left';
+        const anchor = leftSide ? 'end' : 'start';
+        const tx = lb ? (leftSide ? (lb.x + lb.w) : lb.x) : p.x;
+        const labelTexts = lb
+          ? ('<text class="topology-node-label" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 12).toFixed(1) + '">' + esc(lb.text || n.name) + '</text>')
+          : '';
+        parts.push(
+          '<g class="topology-node' + (hub ? ' topology-hub' : '') + (hideLabel ? ' topology-unlabeled' : '') + (n.online ? ' ' + sev : ' offline crit') + '" data-node-id="' + esc(n.id) + '">' +
+            '<title>' + esc(n.name) + '</title>' +
+            '<circle class="topology-node-disk" tabindex="0" role="button" focusable="true" data-node-id="' + esc(n.id) + '" ' +
+              'aria-label="' + esc(n.name + ', ' + n.kind + ', ' + (n.online ? 'online' : 'offline')) + '" ' +
+              'cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" />' +
+            labelTexts +
+          '</g>'
+        );
+      });
+      parts.push('</svg>');
+      parts.push('<div class="topology-legend"><span><i class="topology-swatch" aria-hidden="true"></i> WAN</span><span><i class="topology-swatch tailnet" aria-hidden="true"></i> Tailnet</span><span><i class="topology-swatch offline" aria-hidden="true"></i> Offline</span><span class="topo-count">' + siteCount + ' sites · ' + peerCount + ' tailnet hosts</span></div>');
+      if (unlabeledCount > 0 || state.topoShowAllLabels) {
+        parts.push(
+          '<div class="topology-label-controls">' +
+            '<button type="button" class="btn btn-ghost" id="topology-show-all-labels" aria-pressed="' + !!state.topoShowAllLabels + '">' +
+              (state.topoShowAllLabels ? 'Auto-hide dense labels' : 'Show all labels') +
+            '</button>' +
+            (state.topoShowAllLabels
+              ? '<span class="section-sub">All labels shown</span>'
+              : '<span class="section-sub">' + unlabeledCount + ' healthy nodes unlabeled — name on hover, focus, or tap</span>') +
+          '</div>'
+        );
+      }
+      if (graph.synthesized) {
+        parts.push('<div class="honest-note" style="margin:0 14px 12px">Topology feed unavailable' +
+          (state.homelab.topologyReason ? ' (' + esc(state.homelab.topologyReason) + ')' : '') +
+          '. Map is drawn from Site Manager sites and Tailscale peers only.</div>');
+      }
+      host.innerHTML = parts.join('');
+      host.setAttribute('role', 'group');
+      host.setAttribute('aria-label', 'Animated fleet topology map');
+      host.classList.remove('topo-mobile');
+      host.classList.add('topo-svg-mode');
     }
-    if (graph.synthesized) {
-      parts.push('<div class="honest-note" style="margin:0 14px 12px">Topology feed unavailable' +
-        (state.homelab.topologyReason ? ' (' + esc(state.homelab.topologyReason) + ')' : '') +
-        '. Map is drawn from Site Manager sites and Tailscale peers only.</div>');
-    }
-    host.innerHTML = parts.join('');
-    host.setAttribute('role', 'group');
-    host.setAttribute('aria-label', 'Animated fleet topology map');
-    host.classList.toggle('topo-mobile', layout.mode === 'mobile');
+
     const showAllBtn = $('topology-show-all-labels');
     if (showAllBtn) {
       showAllBtn.addEventListener('click', () => {
@@ -2901,17 +2953,19 @@
 
     const packetEls = host.querySelectorAll('.topology-packet');
     let pIdx = 0;
-    links.forEach((l, idx) => {
-      const meta = topoMotion.links[idx];
-      if (!meta || meta.offline || reduced) return;
-      const density = Math.max(1, Math.min(4, Math.round((l.bytesPerSec || 8000) / 50000) + 1));
-      const speed = Math.max(0.08, Math.min(0.5, (l.bytesPerSec || 8000) / 180000));
-      for (let i = 0; i < density; i++) {
-        const el = packetEls[pIdx++];
-        if (!el) break;
-        topoMotion.packets.push({ el, linkIdx: idx, t: i / density, speed });
-      }
-    });
+    if (layout.mode !== 'mobile') {
+      links.forEach((l, idx) => {
+        const meta = topoMotion.links[idx];
+        if (!meta || meta.offline || reduced) return;
+        const density = Math.max(1, Math.min(4, Math.round((l.bytesPerSec || 8000) / 50000) + 1));
+        const speed = Math.max(0.08, Math.min(0.5, (l.bytesPerSec || 8000) / 180000));
+        for (let i = 0; i < density; i++) {
+          const el = packetEls[pIdx++];
+          if (!el) break;
+          topoMotion.packets.push({ el, linkIdx: idx, t: i / density, speed });
+        }
+      });
+    }
 
     const openNode = (id) => {
       const n = nodes.find((x) => x.id === id);
@@ -2945,7 +2999,7 @@
       });
     };
 
-    host.querySelectorAll('.topology-node-disk[role="button"]').forEach((el) => {
+    host.querySelectorAll('.topology-node-disk[role="button"], button.topology-node-disk').forEach((el) => {
       el.addEventListener('click', () => openNode(el.getAttribute('data-node-id')));
       el.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') {

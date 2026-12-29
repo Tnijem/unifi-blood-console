@@ -90,12 +90,13 @@ async function measure(browser, viewport, label) {
   // Idle bounce ~8s on a mid-scale meter (sites) for the full 5–8° band,
   // plus WAN near 100% must still dip visibly below the end stop.
   await page.locator('#gauge-grid').scrollIntoViewIfNeeded();
-  const idleSites = analyzeSamples(await sampleNeedle(page, 'sites', 8000, 40), label + ' idle sites');
+  // Sample near frame rate so maxStep reflects per-frame travel (clamp ≈1.35°).
+  const idleSites = analyzeSamples(await sampleNeedle(page, 'sites', 8000, 16), label + ' idle sites');
   assert(idleSites.peakToPeak >= 5 && idleSites.peakToPeak <= 11, label + ' idle sites peak-to-peak ~5–8° (got ' + idleSites.peakToPeak.toFixed(2) + ')');
   assert(idleSites.maxStep < 1.5, label + ' idle sites step < 1.5° (got ' + idleSites.maxStep.toFixed(3) + ')');
-  const idleWan = analyzeSamples(await sampleNeedle(page, 'wan', 4000, 40), label + ' idle wan');
-  // Near the 100% end stop only the inward half of the band is available.
-  assert(idleWan.peakToPeak >= 2.2 && idleWan.peakToPeak <= 11, label + ' idle wan still bounces near 100% (got ' + idleWan.peakToPeak.toFixed(2) + ')');
+  const idleWan = analyzeSamples(await sampleNeedle(page, 'wan', 6000, 16), label + ' idle wan');
+  // One-sided end-stop travel: full idle band swings inward from ~100%.
+  assert(idleWan.peakToPeak >= 5 && idleWan.peakToPeak <= 11, label + ' idle wan still bounces near 100% (got ' + idleWan.peakToPeak.toFixed(2) + ')');
   assert(idleWan.min < 47.2, label + ' wan dips below the end-stop (min=' + idleWan.min.toFixed(2) + ')');
   assert(idleWan.max < 48.05, label + ' wan does not past end stop');
 

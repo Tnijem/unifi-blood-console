@@ -30,14 +30,16 @@ async function measureTopology(page) {
     const siteCards = document.querySelectorAll('.site-card, .site-card-compact').length;
     if (!host) return { error: 'no topology-map' };
     const svg = host.querySelector('svg.topology-svg, .topology-svg');
-    if (!svg) {
+    const list = host.querySelector('ul.topology-list, .topology-list');
+    if (!svg && !list) {
       return {
-        error: 'no svg',
+        error: 'no svg or list',
         htmlLen: host.innerHTML.length,
         sub: sub && sub.textContent,
         siteCards,
       };
     }
+    const isHtmlList = !!list && (!svg || getComputedStyle(svg).display === 'none' || host.classList.contains('topo-mobile'));
     const nodes = [...host.querySelectorAll('.topology-node')];
     const disks = [...host.querySelectorAll('.topology-node-disk')];
     const ids = nodes.map((n) => n.getAttribute('data-node-id') || '');
@@ -87,18 +89,27 @@ async function measureTopology(page) {
       labelRects.push({ ...lr, id, ownDisk: dr });
       const cs = window.getComputedStyle(label);
       const fs = parseFloat(cs.fontSize) || 0;
-      // Approximate rendered size after SVG scaling
-      const svg = label.ownerSVGElement;
-      const svgBox = svg ? svg.getBoundingClientRect() : null;
-      const vb = svg && svg.viewBox && svg.viewBox.baseVal;
-      const scale = (svgBox && vb && vb.width) ? (svgBox.width / vb.width) : 1;
-      const rendered = fs * scale;
+      // Rendered size: prefer getBoundingClientRect height (real px); fall back to
+      // font-size × SVG scale so we catch scaled-down SVG text.
+      const lrBox = label.getBoundingClientRect();
+      let rendered = lrBox.height || 0;
+      const ownerSvg = label.ownerSVGElement;
+      if (ownerSvg) {
+        const svgBox = ownerSvg.getBoundingClientRect();
+        const vb = ownerSvg.viewBox && ownerSvg.viewBox.baseVal;
+        const scale = (svgBox && vb && vb.width) ? (svgBox.width / vb.width) : 1;
+        rendered = Math.max(rendered, fs * scale);
+      } else if (fs > 0) {
+        rendered = Math.max(rendered, fs);
+      }
       if (rendered > 0) minLabelFont = Math.min(minLabelFont, rendered);
-      const dx = lr.cx - dr.cx;
-      const dy = lr.cy - dr.cy;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const maxDist = window.innerWidth <= 640 ? 180 : 180;
-      if (dist > maxDist) farLabels.push({ id, dist: Math.round(dist) });
+      // HTML list lays labels beside disks in a column — skip "far from node" (SVG only)
+      if (!isHtmlList) {
+        const dx = lr.cx - dr.cx;
+        const dy = lr.cy - dr.cy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 180) farLabels.push({ id, dist: Math.round(dist) });
+      }
     });
 
     function meaningfulOverlap(a, b) {
@@ -184,6 +195,7 @@ async function measureTopology(page) {
       unlabeled,
       unlabeledFocusable,
       showAllBtn,
+      isHtmlList,
       subText,
     };
   });
@@ -202,7 +214,12 @@ async function runSuite(browser, base, label, opts = {}) {
         await page.waitForSelector('#topology-map', { state: 'attached', timeout: 20000 });
         await page.waitForFunction(() => {
           const host = document.getElementById('topology-map');
-          return !!(host && (host.querySelector('.topology-svg') || host.querySelector('.panel-empty') || host.innerHTML.length > 20));
+          return !!(host && (
+            host.querySelector('.topology-svg') ||
+            host.querySelector('.topology-list') ||
+            host.querySelector('.panel-empty') ||
+            host.innerHTML.length > 20
+          ));
         }, { timeout: 20000 });
         // Expand mobile topology if collapsed so labels/nodes are measurable
         const toggle = page.locator('#topology-summary-toggle');
@@ -236,14 +253,50 @@ async function runSuite(browser, base, label, opts = {}) {
         if (m.ownDiskHits > 0) failures.push(`${tag}: ${m.ownDiskHits} label↔own-disk (<6px) e.g. ${JSON.stringify(m.ownDiskBad)}`);
         if (m.problemUnnamed > 0) failures.push(`${tag}: ${m.problemUnnamed} problem sites unnamed`);
         if (m.farCount > 0) failures.push(`${tag}: ${m.farCount} labels far from nodes e.g. ${JSON.stringify(m.farLabels)}`);
-        if (m.minLabelFont != null && m.minLabelFont < 10.5 && width >= 850) {
+        // Measure rendered px (getBoundingClientRect / font×SVG scale) — require ≥11px
+        // on every width, including phone HTML list.
+        if (m.minLabelFont != null && m.minLabelFont < 10.95) {
           failures.push(`${tag}: label font ~${m.minLabelFont.toFixed(1)}px < 11px`);
+        }
+        // Phone must not use a scaled SVG map
+        if (width <= 390) {
+          const usesList = await page.evaluate(() => {
+            const host = document.getElementById('topology-map');
+            const list = host && host.querySelector('.topology-list');
+            const svg = host && host.querySelector('.topology-svg');
+            const svgHidden = !svg || getComputedStyle(svg).display === 'none';
+            return !!(list && svgHidden);
+          });
+          if (!usesList) failures.push(`${tag}: phone topology should be an HTML list, not a scaled SVG`);
         }
         if (m.unlabeled > 0 && m.unlabeledFocusable !== m.unlabeled) {
           failures.push(`${tag}: unlabeled nodes not keyboard-reachable (${m.unlabeledFocusable}/${m.unlabeled})`);
         }
         if (m.unlabeled > 0 && !m.showAllBtn && width >= 850) {
           failures.push(`${tag}: missing Show all labels control for ${m.unlabeled} unlabeled`);
+        }
+        // Show-all must not create label/node overlaps (column layout / HTML list)
+        if (m.showAllBtn && !m.error) {
+          const btn = page.locator('#topology-show-all-labels');
+          if (await btn.count()) {
+            const pressed = await btn.getAttribute('aria-pressed');
+            if (pressed !== 'true') {
+              await btn.click();
+              await page.waitForTimeout(350);
+            }
+            const all = await measureTopology(page);
+            const allTag = tag + '/show-all';
+            if (all.error) failures.push(`${allTag}: ${all.error}`);
+            else {
+              if (all.labelLabelHits > 0) failures.push(`${allTag}: ${all.labelLabelHits} label↔label overlaps`);
+              if (all.labelDiskHits > 0) failures.push(`${allTag}: ${all.labelDiskHits} label↔other-disk overlaps`);
+              if (all.ownDiskHits > 0) failures.push(`${allTag}: ${all.ownDiskHits} label↔own-disk e.g. ${JSON.stringify(all.ownDiskBad)}`);
+              if (all.minLabelFont != null && all.minLabelFont < 10.95) {
+                failures.push(`${allTag}: label font ~${all.minLabelFont.toFixed(1)}px < 11px`);
+              }
+              console.log(`ok: ${allTag} labeled=${all.nodeCount - all.unlabeled} minFont=${all.minLabelFont == null ? 'n/a' : all.minLabelFont.toFixed(1)}`);
+            }
+          }
         }
         const hasInternet = m.hubLabels.some((h) => /^Internet(\s*\/\s*WAN)?$/i.test(String(h).trim()));
         const hasTailnet = m.hubLabels.some((h) => /^Tailnet$/i.test(String(h).trim()));

@@ -1,6 +1,7 @@
 /**
- * Assert every topbar control is fully inside the viewport across skins × widths.
- * Focus: HiFi 768–1100 (incl. 1024) where Log out / Refresh / skin switch were clipped.
+ * Assert every topbar control is fully inside the viewport AND no two
+ * independent controls overlap, across skins × widths.
+ * Focus: HiFi/UniFi 768–1100 where Home Protect & Access was clipped or covered.
  */
 import { chromium } from 'playwright-core';
 
@@ -27,7 +28,12 @@ async function main() {
         const page = await browser.newPage({ viewport: { width, height: 900 } });
         await page.goto(`${BASE}/?skin=${skin}&demo=1`, { waitUntil: 'networkidle', timeout: 60000 });
         await page.waitForSelector('.topbar', { timeout: 20000 });
-        const clipped = await page.evaluate((vw) => {
+        // Reveal HiFi transport when present so crowded toolbars are exercised
+        await page.evaluate(() => {
+          const t = document.getElementById('hifi-transport');
+          if (t) { t.hidden = false; t.removeAttribute('aria-hidden'); }
+        });
+        const result = await page.evaluate((vw) => {
           const selectors = [
             '#logout-link',
             '#refresh-btn',
@@ -38,30 +44,62 @@ async function main() {
             '#demo-toggle',
             '#quick-find-btn',
             '#tab-devices',
+            '#tab-agents',
+            '#tab-activity',
+            '#scope-switch',
+            '#scope-switch [data-scope="all"]',
+            '#scope-switch [data-scope="sites"]',
+            '#scope-switch [data-scope="protect"]',
+            '#view-switch',
           ];
-          const bad = [];
+          const clipped = [];
+          const rects = [];
           selectors.forEach((sel) => {
             const el = document.querySelector(sel);
             if (!el) {
-              bad.push(sel + ' missing');
+              // quick-find may hide on very narrow; allow missing only there
+              if (sel === '#quick-find-btn' && vw <= 640) return;
+              clipped.push(sel + ' missing');
               return;
             }
             const r = el.getBoundingClientRect();
             if (r.width < 1 || r.height < 1) {
-              bad.push(sel + ' zero-size');
+              if (getComputedStyle(el).display === 'none' || el.hidden) return;
+              clipped.push(sel + ' zero-size');
               return;
             }
             if (r.right > vw + 1 || r.left < -1) {
-              bad.push(sel + ' clipped x [' + Math.round(r.left) + ',' + Math.round(r.right) + '] vw=' + vw);
+              clipped.push(sel + ' clipped x [' + Math.round(r.left) + ',' + Math.round(r.right) + '] vw=' + vw);
             }
             if (r.top < -1) {
-              bad.push(sel + ' clipped y top=' + Math.round(r.top));
+              clipped.push(sel + ' clipped y top=' + Math.round(r.top));
             }
+            rects.push({
+              sel,
+              el,
+              l: r.left, r: r.right, t: r.top, b: r.bottom,
+            });
           });
-          return bad;
+
+          const overlaps = [];
+          for (let i = 0; i < rects.length; i++) {
+            for (let j = i + 1; j < rects.length; j++) {
+              const a = rects[i];
+              const b = rects[j];
+              // Skip parent/child pairs (scope-switch vs its buttons, skin-switch vs choices)
+              if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+              const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+              const oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+              if (ox > 2 && oy > 2) {
+                overlaps.push(a.sel + ' × ' + b.sel + ' (' + Math.round(ox) + '×' + Math.round(oy) + ')');
+              }
+            }
+          }
+          return { clipped, overlaps };
         }, width);
         const tag = `${skin}@${width}`;
-        assert(clipped.length === 0, tag + ' toolbar fully in viewport' + (clipped.length ? (' — ' + clipped.join('; ')) : ''));
+        assert(result.clipped.length === 0, tag + ' toolbar fully in viewport' + (result.clipped.length ? (' — ' + result.clipped.join('; ')) : ''));
+        assert(result.overlaps.length === 0, tag + ' no control overlaps' + (result.overlaps.length ? (' — ' + result.overlaps.join('; ')) : ''));
         await page.close();
       }
     }
