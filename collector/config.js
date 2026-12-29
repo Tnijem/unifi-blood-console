@@ -66,9 +66,9 @@ function readFirmwareKey(env) {
   return '';
 }
 
-/** Live writes require the exact string "1" — not true/yes. */
+/** Live writes require the exact string "1" — not true/yes, and not padded/trimmed. */
 function firmwareEnabledExact(env) {
-  return String(env.NOC_FIRMWARE_UPDATES_ENABLED || '').trim() === '1';
+  return String(env.NOC_FIRMWARE_UPDATES_ENABLED || '') === '1';
 }
 
 function parseFirmwareAllowedUsers(raw) {

@@ -19,6 +19,9 @@ describe('firmware config gates', () => {
     assert.equal(firmwareEnabledExact({ NOC_FIRMWARE_UPDATES_ENABLED: '1' }), true);
     assert.equal(firmwareEnabledExact({ NOC_FIRMWARE_UPDATES_ENABLED: 'true' }), false);
     assert.equal(firmwareEnabledExact({ NOC_FIRMWARE_UPDATES_ENABLED: 'yes' }), false);
+    assert.equal(firmwareEnabledExact({ NOC_FIRMWARE_UPDATES_ENABLED: ' 1' }), false);
+    assert.equal(firmwareEnabledExact({ NOC_FIRMWARE_UPDATES_ENABLED: '1 ' }), false);
+    assert.equal(firmwareEnabledExact({ NOC_FIRMWARE_UPDATES_ENABLED: '1\n' }), false);
     assert.equal(firmwareEnabledExact({}), false);
   });
 

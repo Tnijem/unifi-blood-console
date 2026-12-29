@@ -3059,40 +3059,87 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   color: var(--text-muted);
 }
 .firmware-ack { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; }
-.fw-cell-name,
-.fw-cell-model {
+/* Beat table.data-table tbody td nowrap/ellipsis so long names stay readable. */
+table.data-table.firmware-plan-table tbody td.fw-cell-name,
+table.data-table.firmware-plan-table tbody td.fw-cell-model,
+table.data-table.firmware-device-table tbody td.fw-list-name,
+table.data-table.firmware-device-table tbody td.fw-list-model,
+table.data-table.firmware-device-table tbody td.fw-list-site,
+table.data-table tbody td.fw-cell-wrap {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
   overflow-wrap: anywhere;
   word-break: break-word;
-  white-space: normal;
+  height: auto;
+  min-height: 38px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.firmware-modal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.firmware-modal-foot .btn {
+  flex: 0 1 auto;
 }
 @media (max-width: 640px) {
   .firmware-modal-panel { width: 100%; border: none; }
   .firmware-update-btn { min-height: 44px; min-width: 44px; }
-  .firmware-modal-foot { flex-wrap: wrap; }
-  /* Stack plan rows so device/model names are fully readable at 390. */
-  .firmware-plan-table,
-  .firmware-plan-table tbody,
-  .firmware-plan-table tr,
-  .firmware-plan-table td {
+  .firmware-modal-foot {
+    flex-wrap: wrap;
+    justify-content: stretch;
+  }
+  .firmware-modal-foot .btn {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 0;
+  }
+  .firmware-modal-foot .btn:only-child,
+  .firmware-modal-foot .btn:last-child:nth-child(odd) {
+    flex: 1 1 100%;
+  }
+  /* Stack plan + device-list rows so names are fully readable at 390 with no sideways scroll. */
+  table.data-table.firmware-plan-table,
+  table.data-table.firmware-plan-table tbody,
+  table.data-table.firmware-plan-table tr,
+  table.data-table.firmware-plan-table td,
+  table.data-table.firmware-device-table,
+  table.data-table.firmware-device-table tbody,
+  table.data-table.firmware-device-table tr,
+  table.data-table.firmware-device-table td {
     display: block;
     width: 100%;
   }
-  .firmware-plan-table thead { display: none; }
-  .firmware-plan-table tr {
+  table.data-table.firmware-plan-table,
+  table.data-table.firmware-device-table {
+    min-width: 0 !important;
+    table-layout: auto;
+  }
+  table.data-table.firmware-plan-table thead,
+  table.data-table.firmware-device-table thead { display: none; }
+  table.data-table.firmware-plan-table tr,
+  table.data-table.firmware-device-table tr {
     margin: 0 0 10px;
     padding: 10px 12px;
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-md);
     background: var(--bg-inset);
   }
-  .firmware-plan-table td {
+  table.data-table.firmware-plan-table tbody td,
+  table.data-table.firmware-device-table tbody td {
     padding: 4px 0;
     border: none;
     height: auto;
     white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
     overflow-wrap: anywhere;
+    word-break: break-word;
   }
-  .firmware-plan-table td::before {
+  table.data-table.firmware-plan-table tbody td::before,
+  table.data-table.firmware-device-table tbody td::before {
     content: attr(data-label);
     display: block;
     font-size: 10px;
@@ -3101,12 +3148,19 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
     color: var(--text-muted);
     margin-bottom: 2px;
   }
-  .firmware-plan-table td[data-label="Select"] {
+  table.data-table.firmware-plan-table tbody td[data-label="Select"],
+  table.data-table.firmware-device-table tbody td[data-label="Action"] {
     display: flex;
     align-items: center;
     gap: 8px;
   }
-  .firmware-plan-table td[data-label="Select"]::before { margin-bottom: 0; }
+  table.data-table.firmware-plan-table tbody td[data-label="Select"]::before,
+  table.data-table.firmware-device-table tbody td[data-label="Action"]::before {
+    margin-bottom: 0;
+  }
+  #modal-table-wrap:has(table.firmware-device-table) {
+    overflow-x: hidden;
+  }
 }
 
 /* Tailnet SSH IP control */

@@ -63,7 +63,9 @@
       sort: { key: 'name', dir: 'asc' },
       colWidths: {},
       selectedId: null,
+      tableClass: '',
     },
+    expandedSiteIds: {},
     model: {
       sites: [],
       devices: [],
@@ -1018,11 +1020,13 @@
           : '';
         const problem = s.sev === 'crit' || s.sev === 'warn';
         const oneLine = !!opts.oneLine;
+        const expanded = !!(state.expandedSiteIds && state.expandedSiteIds[s.id]);
         return (
           '<article class="site-card site-card-compact' +
             (problem ? ' site-card-problem' : ' site-card-healthy') +
             (oneLine ? ' site-card-oneline' : '') +
             (denseFleet && problem ? ' site-card-dense' : '') +
+            (expanded ? ' is-expanded' : '') +
             '" data-site-id="' + esc(s.id) + '"' +
             (problem || oneLine ? ' data-compact-collapsible="1"' : '') + '>' +
             '<div class="site-card-head">' +
@@ -1091,7 +1095,13 @@
           if (action === 'site-devices' && el.classList.contains('site-name-btn')) {
             const card = el.closest('.site-card-problem');
             if (card && window.matchMedia && window.matchMedia('(max-width: 640px)').matches) {
-              card.classList.toggle('is-expanded');
+              const siteId = card.getAttribute('data-site-id');
+              const nowExpanded = card.classList.toggle('is-expanded');
+              if (siteId) {
+                state.expandedSiteIds = state.expandedSiteIds || {};
+                if (nowExpanded) state.expandedSiteIds[siteId] = true;
+                else delete state.expandedSiteIds[siteId];
+              }
               ev.preventDefault();
               return;
             }
@@ -1291,7 +1301,11 @@
       hostEl.innerHTML = '<div class="empty-state">No matching objects found.</div>';
       return;
     }
-    const tableCls = cfg.density === 'compact' ? 'data-table compact' : 'data-table';
+    const tableCls = [
+      'data-table',
+      cfg.density === 'compact' ? 'compact' : '',
+      cfg.tableClass || '',
+    ].filter(Boolean).join(' ');
     const colgroup = cfg.columns.map((c) => {
       const w = Math.max(cfg.colWidths[c.key] || c.width || 140, c.minWidth || 0);
       return '<col data-col="' + esc(c.key) + '" style="width:' + w + 'px' + (c.minWidth ? ';min-width:' + c.minWidth + 'px' : '') + '" />';
@@ -1316,9 +1330,15 @@
       const sel = cfg.selectedId && r.id === cfg.selectedId ? ' class="selected"' : '';
       const tds = cfg.columns.map((c) => {
         const html = c.render ? c.render(r) : esc(r[c.key] ?? '—');
-        const cls = [c.num ? 'num' : '', c.mono ? 'mono' : ''].filter(Boolean).join(' ');
+        const cls = [
+          c.num ? 'num' : '',
+          c.mono ? 'mono' : '',
+          c.cellClass || '',
+          c.wrap ? 'fw-cell-wrap' : '',
+        ].filter(Boolean).join(' ');
         const rawText = r[c.key] !== undefined && r[c.key] !== null ? String(r[c.key]) : '';
-        return '<td class="' + cls + '" data-full="' + esc(rawText) + '">' + html + '</td>';
+        const label = c.label ? ' data-label="' + esc(c.label) + '"' : '';
+        return '<td class="' + cls + '"' + label + ' data-full="' + esc(rawText) + '">' + html + '</td>';
       }).join('');
       return '<tr data-row-idx="' + idx + '"' + sel + '>' + tds + '</tr>';
     }).join('');
@@ -1593,6 +1613,7 @@
     state.modal.site = 'all';
     state.modal.sort = opts.initialSort || { key: opts.columns[0].key, dir: 'asc' };
     state.modal.colWidths = {};
+    state.modal.tableClass = opts.tableClass || '';
     const initSorted = sortRows(opts.rows, state.modal.sort);
     state.modal.selectedId = initSorted.length ? initSorted[0].id : null;
 
@@ -1726,6 +1747,7 @@
       sort: state.modal.sort,
       colWidths: state.modal.colWidths,
       density: state.modal.density,
+      tableClass: state.modal.tableClass || '',
       selectedId: state.modal.selectedId,
       onSort: (key) => {
         state.modal.sort = toggleSort(state.modal.sort, key);
@@ -1824,19 +1846,21 @@
       rows,
       initialStatus: initialStatus || 'all',
       columns: [
-        { key: 'name', label: 'Device', width: 165 },
+        { key: 'name', label: 'Device', width: 165, wrap: true, cellClass: 'fw-list-name' },
         { key: 'status', label: 'Status', width: 135, render: (r) => statusMeta(r.sev, r.status) },
-        { key: 'site', label: 'Site', width: 145 },
-        { key: 'model', label: 'Model', width: 120, mono: true },
+        { key: 'site', label: 'Site', width: 145, wrap: true, cellClass: 'fw-list-site' },
+        { key: 'model', label: 'Model', width: 120, mono: true, wrap: true, cellClass: 'fw-list-model' },
         { key: 'ip', label: 'IP Address', width: 140, minWidth: 132, mono: true },
         { key: 'version', label: 'Firmware', width: 115, mono: true },
         {
           key: 'hasUpdate',
           label: 'Action',
           width: 100,
+          cellClass: 'fw-list-action',
           render: (r) => (window.UniFiFirmwareUpdates ? window.UniFiFirmwareUpdates.renderDeviceUpdateButton(r) : '')
         }
-      ]
+      ],
+      tableClass: 'firmware-device-table'
     });
   }
 
@@ -4246,6 +4270,11 @@
       lockBackgroundScroll: lockBackgroundScroll,
       unlockBackgroundScroll: unlockBackgroundScroll,
       getModel: () => state.model,
+      rememberExpandedSite: (siteId) => {
+        if (!siteId) return;
+        state.expandedSiteIds = state.expandedSiteIds || {};
+        state.expandedSiteIds[siteId] = true;
+      },
       onActivityRefresh: () => {
         if (state.view === 'activity') renderActivity();
       },

@@ -1024,18 +1024,28 @@ function createFirmwareUpdates(deps) {
     const user = await requireUser(req, res, sendJson, { demo, requireStart: true });
     if (!user) return;
     if (!requireCsrf(user, req, res, sendJson)) return;
-    const job = demo ? demoJobs.get(jobId) : store.loadJob(jobId);
+    let job = demo ? demoJobs.get(jobId) : store.loadJob(jobId);
     if (!job) {
       sendJson(res, 404, { error: 'job not found' }, jsonHeaders());
       return;
     }
-    (job.items || []).forEach((it) => {
-      if (it.status === 'queued' || it.status === 'preparing') {
-        it.status = 'skipped';
-        it.reason = 'Stopped by user';
-        delete it.claimToken;
-      }
-    });
+    if (demo) {
+      (job.items || []).forEach((it) => {
+        if (it.status === 'queued' || it.status === 'preparing') {
+          it.status = 'skipped';
+          it.reason = 'Stopped by user';
+          delete it.claimToken;
+        }
+      });
+    } else {
+      // Cancel markers first — a concurrent confirmSendIntent cannot send after this.
+      (job.items || []).forEach((it) => {
+        if (it.status === 'queued' || it.status === 'preparing') {
+          store.cancelItem(job.id, it.id, 'Stopped by user');
+        }
+      });
+      job = store.loadJob(jobId) || job;
+    }
     if (!(job.items || []).some((it) => ['sending', 'accepted', 'updating'].includes(it.status))) {
       job.status = 'stopped';
     }
@@ -1236,23 +1246,54 @@ function createFirmwareUpdates(deps) {
     }
   }
 
+  function haltRemainingItems(job, reason) {
+    (job.items || []).forEach((it) => {
+      if (it.status === 'queued' || it.status === 'preparing') {
+        store.cancelItem(job.id, it.id, reason || 'Stopped after unknown result');
+      }
+    });
+    return store.loadJob(job.id) || job;
+  }
+
   async function processJobLocked(jobId) {
     const job = store.loadJob(jobId);
     if (!job || job.demo) return;
     if (!['running', 'queued'].includes(job.status)) return;
 
-    const current = job.items.find((it) => ['sending', 'accepted', 'updating'].includes(it.status))
-      || job.items.find((it) => it.status === 'queued');
+    // One device at a time. Never skip past preparing/sending/unresolved work,
+    // and never finish or free the console while those states exist.
+    const inFlight = (job.items || []).find((it) =>
+      ['preparing', 'sending', 'accepted', 'updating'].includes(it.status));
+    const current = inFlight || (job.items || []).find((it) => it.status === 'queued');
+
     if (!current) {
-      // Ignore orphaned preparing — restart recovery requeues them.
-      job.status = job.items.some((i) => i.status === 'failed' || i.status === 'unknown') ? 'failed' : 'succeeded';
+      if ((job.items || []).some((it) => ['preparing', 'sending', 'accepted', 'updating'].includes(it.status))) {
+        return; // defensive — do not complete
+      }
+      const hasUnknown = (job.items || []).some((i) => i.status === 'unknown');
+      const hasFailed = (job.items || []).some((i) => i.status === 'failed');
+      if (hasUnknown) {
+        // Leftover queued after an unknown must not auto-run — cancel them.
+        const halted = haltRemainingItems(job, 'Stopped after unknown result — confirm in UniFi before a new job');
+        halted.status = 'failed';
+        halted.summary = summarizeJob(halted);
+        halted.updatedAt = nowIso();
+        store.saveJob(halted);
+        store.releaseConsoleLock(halted.hostId, halted.id, { unresolved: true });
+        store.appendAudit({ kind: 'firmware.completed', jobId: halted.id, status: halted.status, site: halted.siteName });
+        return;
+      }
+      job.status = hasFailed ? 'failed' : 'succeeded';
       job.summary = summarizeJob(job);
       job.updatedAt = nowIso();
       store.saveJob(job);
-      if (job.status === 'succeeded') store.releaseConsoleLock(job.hostId, job.id, {});
-      else if (job.items.some((i) => i.status === 'unknown')) store.releaseConsoleLock(job.hostId, job.id, { unresolved: true });
-      else store.releaseConsoleLock(job.hostId, job.id, {});
+      store.releaseConsoleLock(job.hostId, job.id, {});
       store.appendAudit({ kind: 'firmware.completed', jobId: job.id, status: job.status, site: job.siteName });
+      return;
+    }
+
+    // Another worker owns preparing — do not advance to the next device.
+    if (current.status === 'preparing') {
       return;
     }
 
@@ -1266,7 +1307,13 @@ function createFirmwareUpdates(deps) {
 
       // Always re-read after awaits — stop / another worker may have won.
       const afterRecheck = store.loadJob(jobId);
-      if (!afterRecheck || !['running', 'queued'].includes(afterRecheck.status)) return;
+      if (!afterRecheck || !['running', 'queued'].includes(afterRecheck.status)) {
+        // Job stopped — ensure cancel marker so intent cannot proceed.
+        if (afterRecheck && afterRecheck.status === 'stopped') {
+          store.cancelItem(jobId, current.id, 'Stopped by user');
+        }
+        return;
+      }
       const held = (afterRecheck.items || []).find((it) => it.id === current.id);
       if (!held || held.status !== 'preparing' || held.claimToken !== claimToken) return;
 
@@ -1290,7 +1337,25 @@ function createFirmwareUpdates(deps) {
       }
 
       const intent = store.confirmSendIntent(jobId, current.id, claimToken);
-      if (!intent.ok) return; // stopped or superseded — never send
+      if (!intent.ok) {
+        // Marker may exist without job transition (crash window) — never send;
+        // promote to unknown so a person checks and remaining devices halt.
+        if (intent.markerCreated) {
+          const j = store.loadJob(jobId);
+          if (j) {
+            const it = (j.items || []).find((x) => x.id === current.id);
+            if (it && (it.status === 'preparing' || it.status === 'sending')) {
+              it.status = 'unknown';
+              it.reason = 'Send intent recorded but interrupted — check UniFi; do not resend automatically';
+              delete it.claimToken;
+              store.saveJob(j);
+              const halted = haltRemainingItems(j, 'Stopped after unknown result — confirm in UniFi before a new job');
+              store.releaseConsoleLock(halted.hostId, halted.id, { unresolved: true });
+            }
+          }
+        }
+        return;
+      }
 
       const result = await unifi.sendUpgradeCommand(cfg, {
         hostId: intent.job.hostId,
@@ -1312,26 +1377,34 @@ function createFirmwareUpdates(deps) {
       } else if (result.failed) {
         sentItem.status = 'failed';
         sentItem.reason = 'Update rejected';
-        afterSend.items.forEach((it) => {
-          if (it.status === 'queued' || it.status === 'preparing') {
-            it.status = 'skipped';
-            it.reason = 'Stopped after failure';
-            delete it.claimToken;
-          }
-        });
+        store.saveJob(afterSend);
+        haltRemainingItems(afterSend, 'Stopped after failure');
         store.appendAudit({ kind: 'firmware.rejected', jobId: afterSend.id, device: sentItem.name });
+        const failedJob = store.loadJob(jobId) || afterSend;
+        failedJob.updatedAt = nowIso();
+        store.saveJob(failedJob);
+        store.upsertWake({
+          jobId: failedJob.id,
+          kind: 'poll',
+          dueAt: new Date(Date.now() + POLL_MS).toISOString(),
+        });
+        return;
       } else {
-        // Unknown outcome — person must check; never resend automatically.
+        // Unknown outcome — person must check; never resend or continue batch.
         sentItem.status = 'unknown';
         sentItem.reason = 'No confirmation from controller';
-        afterSend.items.forEach((it) => {
-          if (it.status === 'queued' || it.status === 'preparing') {
-            it.status = 'skipped';
-            it.reason = 'Stopped after unknown result';
-            delete it.claimToken;
-          }
+        store.saveJob(afterSend);
+        const halted = haltRemainingItems(afterSend, 'Stopped after unknown result — confirm in UniFi before a new job');
+        store.releaseConsoleLock(halted.hostId, halted.id, { unresolved: true });
+        store.appendAudit({ kind: 'firmware.unknown', jobId: halted.id, device: sentItem.name });
+        halted.updatedAt = nowIso();
+        store.saveJob(halted);
+        store.upsertWake({
+          jobId: halted.id,
+          kind: 'execute',
+          dueAt: new Date(Date.now() + 200).toISOString(),
         });
-        store.appendAudit({ kind: 'firmware.unknown', jobId: afterSend.id, device: sentItem.name });
+        return;
       }
       afterSend.updatedAt = nowIso();
       store.saveJob(afterSend);
@@ -1374,13 +1447,8 @@ function createFirmwareUpdates(deps) {
         ['accepted', 'updating', 'sending'].includes(pollItem.status)) {
       pollItem.status = 'unknown';
       pollItem.reason = 'Timed out waiting for verification';
-      pollJob.items.forEach((it) => {
-        if (it.status === 'queued' || it.status === 'preparing') {
-          it.status = 'skipped';
-          it.reason = 'Stopped after unknown result';
-          delete it.claimToken;
-        }
-      });
+      store.saveJob(pollJob);
+      pollJob = haltRemainingItems(pollJob, 'Stopped after unknown result — confirm in UniFi before a new job');
       store.releaseConsoleLock(pollJob.hostId, pollJob.id, { unresolved: true });
     }
     pollJob.updatedAt = nowIso();
@@ -1398,26 +1466,44 @@ function createFirmwareUpdates(deps) {
       workerOwned = store.tryAcquireProcessLock();
     }
     if (!workerOwned) return;
-    // Crash recovery: send intent without outcome → unknown (never resend).
-    // preparing with no send yet → requeue (nothing was sent).
+    // Crash recovery:
+    // - send marker or status=sending → unknown; halt remaining (never auto-continue)
+    // - preparing with no send marker → requeue (nothing was sent)
     store.listJobs().forEach((job) => {
+      if (!job || job.demo) return;
+      if (!['running', 'queued'].includes(job.status)) return;
       let dirty = false;
+      let hitUnknown = false;
       (job.items || []).forEach((it) => {
-        if (it.status === 'sending') {
+        const marker = store.readItemMarker(job.id, it.id);
+        if (it.status === 'sending' || (marker && marker.kind === 'send' &&
+            ['sending', 'preparing'].includes(it.status))) {
           it.status = 'unknown';
           it.reason = 'Interrupted while sending — check UniFi; do not resend automatically';
           delete it.claimToken;
           dirty = true;
+          hitUnknown = true;
         } else if (it.status === 'preparing') {
           it.status = 'queued';
           delete it.claimToken;
           delete it.claimedAt;
           dirty = true;
+          store.releaseClaimFile(job.id, it.id, null);
         }
       });
       if (dirty) store.saveJob(job);
+      if (hitUnknown) {
+        const halted = haltRemainingItems(job, 'Stopped after unknown result — confirm in UniFi before a new job');
+        halted.status = 'failed';
+        halted.summary = summarizeJob(halted);
+        halted.updatedAt = nowIso();
+        store.saveJob(halted);
+        store.releaseConsoleLock(halted.hostId, halted.id, { unresolved: true });
+        store.appendAudit({ kind: 'firmware.recovered_unknown', jobId: halted.id, status: halted.status });
+        return;
+      }
       if (job.status === 'running') {
-        store.upsertWake({ jobId: job.id, kind: 'poll', dueAt: nowIso() });
+        store.upsertWake({ jobId: job.id, kind: 'execute', dueAt: nowIso() });
       }
     });
     wakeTimer = setInterval(() => {

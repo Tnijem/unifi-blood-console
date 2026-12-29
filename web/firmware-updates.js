@@ -173,8 +173,17 @@
         document.getElementById(lastFocusId);
     }
     if (!target && lastFocus && lastFocus.isConnected && lastFocus.focus) target = lastFocus;
-    if (target && target.focus) {
-      try { target.focus(); } catch (_) {}
+    if (target) {
+      // Keep phone site cards expanded so the Update control stays reachable.
+      const card = target.closest && target.closest('.site-card[data-compact-collapsible]');
+      if (card) {
+        card.classList.add('is-expanded');
+        const siteId = card.getAttribute('data-site-id');
+        if (siteId && hooks.rememberExpandedSite) hooks.rememberExpandedSite(siteId);
+      }
+      if (target.focus) {
+        try { target.focus(); } catch (_) {}
+      }
     }
     lastFocus = null;
     lastFocusId = null;

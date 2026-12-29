@@ -418,10 +418,20 @@ describe('firmware CSS regressions', () => {
 
   it('phone firmware plan table stacks with full name cells', () => {
     const css = fs.readFileSync(path.join(ROOT, 'web/app.css'), 'utf8');
-    assert.match(css, /firmware-plan-table td/);
-    assert.match(css, /fw-cell-name/);
+    assert.match(css, /table\.data-table\.firmware-plan-table tbody td\.fw-cell-name/);
+    assert.match(css, /table\.data-table\.firmware-device-table tbody td\.fw-list-model/);
     assert.match(css, /attr\(data-label\)/);
     assert.match(css, /overflow-wrap:\s*anywhere/);
+    assert.match(css, /firmware-modal-foot \.btn/);
+  });
+
+  it('app keeps expanded site cards across refresh and restores Update focus', () => {
+    const app = fs.readFileSync(path.join(ROOT, 'web/app.js'), 'utf8');
+    assert.match(app, /expandedSiteIds/);
+    assert.match(app, /rememberExpandedSite/);
+    const fw = fs.readFileSync(path.join(ROOT, 'web/firmware-updates.js'), 'utf8');
+    assert.match(fw, /is-expanded/);
+    assert.match(fw, /rememberExpandedSite/);
   });
 
   it('agents summary is compact under 640px', () => {
