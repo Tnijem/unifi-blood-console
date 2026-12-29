@@ -440,8 +440,8 @@
   function cloudLinkHtml(href, label, extraClass, title) {
     if (isDemoMode()) {
       return '<span class="cloud-link cloud-link-disabled' + (extraClass ? ' ' + extraClass : '') + '"' +
-        ' title="' + esc(title || 'UniFi console links are disabled in demo mode') + '" aria-disabled="true">' +
-        esc(label) + ' <span aria-hidden="true">·</span></span>';
+        ' title="' + esc(title || 'Cloud console link is off in demo — no live UniFi session') + '" aria-disabled="true">' +
+        esc(label) + ' <em class="demo-link-off-hint">(demo · link off)</em></span>';
     }
     return '<a class="cloud-link' + (extraClass ? ' ' + extraClass : '') + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer"' +
       (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(label) + ' <span aria-hidden="true">↗</span>' +
@@ -2124,6 +2124,11 @@
 
   // Keyboard shortcuts
   window.addEventListener('keydown', (ev) => {
+    // Firmware dialog stacks above the drilldown — let it own Escape first.
+    const fwModal = $('firmware-update-modal');
+    if (ev.key === 'Escape' && fwModal && !fwModal.hidden) {
+      return;
+    }
     if (ev.key === 'Escape' && state.modal.open && !$('modal-site-menu').hidden) {
       ev.preventDefault();
       closeModalSiteCombo(true);

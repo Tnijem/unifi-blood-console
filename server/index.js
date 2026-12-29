@@ -318,15 +318,18 @@ function withRuntime(state, payload, extraDemo, firmwareFlags) {
   const music = hifiMusicManifest(state.cfg);
   const flags = firmwareFlags || resolveFirmwareRuntimeFlags(state, extraDemo);
   const canStart = !!flags.canStartFirmwareUpdates;
+  const demoMode = !!(extraDemo || state.cfg.demoMode || (payload.runtime && payload.runtime.demoMode));
+  // Demo never mutates real UniFi — keep readOnly true. Live updates flip
+  // readOnly off only when the signed-in user can actually start jobs.
   const runtime = Object.assign({}, payload.runtime || {}, {
     requests: state.requests,
     cacheAgeSec: age,
-    demoMode: extraDemo || !!(payload.runtime && payload.runtime.demoMode) || state.cfg.demoMode,
+    demoMode: demoMode,
     port: state.cfg.port,
     consoleTitle: state.cfg.consoleTitle,
     logoutUrl: state.cfg.logoutUrl,
     hifiMusicAvailable: !!music.available,
-    readOnly: canStart ? false : true,
+    readOnly: demoMode ? true : !canStart,
     firmwareUpdatesLive: !!flags.firmwareUpdatesLive,
     canStartFirmwareUpdates: canStart,
     firmwareReason: flags.firmwareReason || '',
@@ -677,6 +680,21 @@ function createServer(options) {
 
   server.state = state;
   server.cfg = cfg;
+
+  const stopFirmwareWorkers = () => {
+    if (state.firmware && typeof state.firmware.stopWorkers === 'function') {
+      try { state.firmware.stopWorkers(); } catch (_) { /* ignore */ }
+    }
+  };
+  server.on('close', stopFirmwareWorkers);
+  // Wrap close so callers that only listen for the callback still stop workers
+  // before the event loop drains (setInterval otherwise keeps tests hanging).
+  const origClose = server.close.bind(server);
+  server.close = function closeWithFirmwareShutdown(cb) {
+    stopFirmwareWorkers();
+    return origClose(cb);
+  };
+
   return server;
 }
 

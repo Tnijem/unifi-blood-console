@@ -2583,6 +2583,12 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   text-decoration: none;
   pointer-events: none;
 }
+.demo-link-off-hint {
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.9;
+  margin-left: 0.25em;
+}
 
 /* Topology fill + mobile stacked list */
 .topology-map.topo-mobile {
@@ -2960,7 +2966,8 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 .firmware-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  /* Above the drilldown modal (z-index 100) so Update confirm is clickable. */
+  z-index: 120;
   background: rgba(0, 0, 0, 0.45);
   display: flex;
   align-items: stretch;

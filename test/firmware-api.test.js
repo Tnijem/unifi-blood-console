@@ -208,6 +208,44 @@ describe('firmware API demo flow', () => {
     assert.equal(runtime.status, 200);
     assert.equal(runtime.json.firmwareUpdatesLive, false);
   });
+
+  it('demo job create is idempotent after the plan is consumed', async () => {
+    const sess = await session();
+    const preview = await request(port, 'POST', '/api/firmware/preview?demo=1', browserHeaders({
+      'X-NOC-CSRF': sess.csrfToken,
+    }), JSON.stringify({
+      siteId: 'demo-site-north',
+      deviceIds: ['demo-dev-sw-core'],
+      demo: true,
+    }));
+    assert.equal(preview.status, 200, preview.body);
+    const body = {
+      planId: preview.json.planId,
+      selectedItemIds: ['demo-dev-sw-core'],
+      acknowledgeReboot: true,
+      acknowledgeSiteOutage: false,
+      demo: true,
+      idempotencyKey: 'demo-idem-retry-1',
+    };
+    const first = await request(port, 'POST', '/api/firmware/jobs?demo=1', browserHeaders({
+      'X-NOC-CSRF': sess.csrfToken,
+    }), JSON.stringify(body));
+    assert.equal(first.status, 202, first.body);
+    const second = await request(port, 'POST', '/api/firmware/jobs?demo=1', browserHeaders({
+      'X-NOC-CSRF': sess.csrfToken,
+    }), JSON.stringify(body));
+    assert.equal(second.status, 202, second.body);
+    assert.equal(second.json.id, first.json.id);
+    assert.notEqual(second.status, 404);
+  });
+
+  it('demo runtime stays readOnly while canStartFirmwareUpdates is true', async () => {
+    const runtime = await request(port, 'GET', '/api/runtime');
+    assert.equal(runtime.json.demoMode, true);
+    assert.equal(runtime.json.readOnly, true);
+    assert.equal(runtime.json.canStartFirmwareUpdates, true);
+    assert.equal(runtime.json.firmwareUpdatesLive, false);
+  });
 });
 
 describe('firmware live remains fail-closed', () => {

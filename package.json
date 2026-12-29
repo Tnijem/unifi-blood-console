@@ -20,7 +20,8 @@
     "test:layout-dom": "node test/layout-dom.mjs",
     "test:toolbar-dom": "node test/toolbar-dom.mjs",
     "lint": "node --check server/index.js && node --check server/firmware-updates.js && node --check server/firmware-auth.js && node --check server/firmware-store.js && node --check collector/collect.js && node --check collector/sources/unifi-firmware.js && node --check collector/sources/agents.js && node --check web/app.js && node --check web/firmware-updates.js && node --check web/tailnet-ssh.js && node --check web/vu-needles.js && node --check web/hifi-music.js && node --check web/skins.js",
-    "test:screenshots": "node test/screenshots.mjs"
+    "test:screenshots": "node test/screenshots.mjs",
+    "test:firmware-stack": "node test/firmware-modal-stack.mjs"
   },
   "engines": {
     "node": ">=18"

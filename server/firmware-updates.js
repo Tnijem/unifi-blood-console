@@ -726,16 +726,14 @@ function createFirmwareUpdates(deps) {
     }
 
     if (demo || cfg.demoMode) {
-      const plan = demoPlans.get(String(body.planId || ''));
-      if (!plan || plan.userKey !== user.key) {
-        sendJson(res, 404, { error: 'plan not found or expired' }, jsonHeaders());
-        return;
-      }
-      if (!plan.demo) {
-        sendJson(res, 409, { error: 'live plan cannot be used in demo' }, jsonHeaders());
-        return;
-      }
-      const hash = requestHash({ planId: plan.id, selected, acknowledgeReboot: true, acknowledgeSiteOutage: !!body.acknowledgeSiteOutage });
+      // Idempotency before plan lookup — a consumed plan must still return the
+      // original job when the same key+body is retried.
+      const hash = requestHash({
+        planId: String(body.planId || ''),
+        selected,
+        acknowledgeReboot: true,
+        acknowledgeSiteOutage: !!body.acknowledgeSiteOutage,
+      });
       for (const j of demoJobs.values()) {
         if (j.idempotencyKey === idem && j.userKey === user.key) {
           if (j.requestHash !== hash) {
@@ -745,6 +743,15 @@ function createFirmwareUpdates(deps) {
           sendJson(res, 202, publicJob(j), jsonHeaders({ 'X-Demo-Mode': 'true' }));
           return;
         }
+      }
+      const plan = demoPlans.get(String(body.planId || ''));
+      if (!plan || plan.userKey !== user.key) {
+        sendJson(res, 404, { error: 'plan not found or expired' }, jsonHeaders());
+        return;
+      }
+      if (!plan.demo) {
+        sendJson(res, 409, { error: 'live plan cannot be used in demo' }, jsonHeaders());
+        return;
       }
       const chosen = plan.eligible.filter((e) => selected.includes(e.id));
       if (!chosen.length) {
@@ -789,21 +796,10 @@ function createFirmwareUpdates(deps) {
       sendJson(res, 403, { error: 'Updates from NOC are turned off.' }, jsonHeaders());
       return;
     }
-    const plan = store.loadPlan(String(body.planId || ''));
-    if (!plan || plan.userKey !== user.key) {
-      sendJson(res, 404, { error: 'plan not found or expired' }, jsonHeaders());
-      return;
-    }
-    if (plan.demo) {
-      sendJson(res, 409, { error: 'demo plan cannot be used live' }, jsonHeaders());
-      return;
-    }
-    if (new Date(plan.expiresAt).getTime() < Date.now()) {
-      sendJson(res, 410, { error: 'plan expired' }, jsonHeaders());
-      return;
-    }
+    // Idempotency before plan lookup — first create consumes the plan; retries
+    // with the same key must return the original job, not "plan not found".
     const hash = requestHash({
-      planId: plan.id,
+      planId: String(body.planId || ''),
       selected,
       acknowledgeReboot: true,
       acknowledgeSiteOutage: !!body.acknowledgeSiteOutage,
@@ -816,6 +812,19 @@ function createFirmwareUpdates(deps) {
       }
       const existingJob = store.loadJob(existingIdem.jobId);
       sendJson(res, 202, publicJob(existingJob), jsonHeaders());
+      return;
+    }
+    const plan = store.loadPlan(String(body.planId || ''));
+    if (!plan || plan.userKey !== user.key) {
+      sendJson(res, 404, { error: 'plan not found or expired' }, jsonHeaders());
+      return;
+    }
+    if (plan.demo) {
+      sendJson(res, 409, { error: 'demo plan cannot be used live' }, jsonHeaders());
+      return;
+    }
+    if (new Date(plan.expiresAt).getTime() < Date.now()) {
+      sendJson(res, 410, { error: 'plan expired' }, jsonHeaders());
       return;
     }
     const chosen = plan.eligible.filter((e) => selected.includes(e.id));
@@ -1116,6 +1125,61 @@ function createFirmwareUpdates(deps) {
     }
   }
 
+  /**
+   * Immediate pre-send recheck: re-read the device on the same console/site and
+   * confirm identity, online state, and that the expected target is still offered.
+   * Nothing may be sent if this fails.
+   */
+  async function recheckDeviceBeforeSend(job, item, siteRef) {
+    if (!job || !item || !siteRef || !job.hostId) {
+      return { ok: false, reason: 'Pre-send recheck failed: missing console or site reference' };
+    }
+    let legacy;
+    try {
+      legacy = await unifi.fetchLegacyDevices(cfg, job.hostId, siteRef, deps.transport);
+    } catch (err) {
+      return { ok: false, reason: 'Pre-send recheck failed: could not re-read devices' };
+    }
+    if (!legacy || !legacy.ok) {
+      return {
+        ok: false,
+        reason: 'Pre-send recheck failed: could not re-read devices on this console/site',
+      };
+    }
+    const wantMac = unifi.normalizeMac(item.mac);
+    if (!wantMac) {
+      return { ok: false, reason: 'Pre-send recheck failed: device has no MAC' };
+    }
+    const device = (legacy.items || []).find((d) => unifi.normalizeMac(d.mac) === wantMac);
+    if (!device) {
+      return {
+        ok: false,
+        reason: 'Pre-send recheck failed: device not found on this console/site',
+      };
+    }
+    const online = device.upgrading || String(device.state) === '1' || Number(device.state) === 1;
+    if (!online) {
+      return {
+        ok: false,
+        reason: 'Pre-send recheck failed: device is not online',
+      };
+    }
+    if (!device.upgradable) {
+      return {
+        ok: false,
+        reason: 'Pre-send recheck failed: device is no longer offered an update',
+      };
+    }
+    const offered = device.upgrade_to_firmware || '';
+    if (!offered || !unifi.versionsMatch(offered, item.targetVersion)) {
+      return {
+        ok: false,
+        reason: 'Pre-send recheck failed: offered target version no longer matches the plan',
+      };
+    }
+    return { ok: true, device: device };
+  }
+
   async function processJob(jobId) {
     if (!liveOk()) return;
     const job = store.loadJob(jobId);
@@ -1137,14 +1201,34 @@ function createFirmwareUpdates(deps) {
     }
 
     if (current.status === 'queued') {
-      // Immediate pre-send recheck would go here; then mark sending before POST
+      const siteRef = job.internalReference || current.internalReference;
+      const recheck = await recheckDeviceBeforeSend(job, current, siteRef);
+      if (!recheck.ok) {
+        current.status = 'skipped';
+        current.reason = recheck.reason || 'Pre-send recheck failed';
+        job.updatedAt = nowIso();
+        store.saveJob(job);
+        store.appendAudit({
+          kind: 'firmware.recheck_skip',
+          jobId: job.id,
+          device: current.name,
+          reason: current.reason,
+        });
+        store.upsertWake({
+          jobId: job.id,
+          kind: 'execute',
+          dueAt: new Date(Date.now() + 200).toISOString(),
+        });
+        return;
+      }
+
       current.status = 'sending';
       current.sentAt = nowIso();
       job.updatedAt = nowIso();
       store.saveJob(job);
       const result = await unifi.sendUpgradeCommand(cfg, {
         hostId: job.hostId,
-        internalReference: job.internalReference || current.internalReference,
+        internalReference: siteRef,
         mac: current.mac,
       }, deps.transport);
       if (result.accepted) {
@@ -1274,6 +1358,8 @@ function createFirmwareUpdates(deps) {
     stopWorkers,
     _demo: { fixtures: demoFixtures, jobs: demoJobs, plans: demoPlans, advance: advanceDemoJob },
     _store: store,
+    _processJob: processJob,
+    _recheckDeviceBeforeSend: recheckDeviceBeforeSend,
   };
 }
 

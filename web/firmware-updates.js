@@ -140,7 +140,8 @@
     if (hooks.lockBackgroundScroll) hooks.lockBackgroundScroll();
     const cancel = el.querySelector('[data-fw="cancel"], [data-fw="close"]');
     if (cancel) cancel.focus();
-    document.addEventListener('keydown', onKey);
+    // Capture so Escape is handled before the drilldown window listener.
+    document.addEventListener('keydown', onKey, true);
   }
 
   function closeModal() {
@@ -148,23 +149,26 @@
     const el = $('firmware-update-modal');
     if (el) el.hidden = true;
     if (hooks.unlockBackgroundScroll) hooks.unlockBackgroundScroll();
-    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('keydown', onKey, true);
     if (lastFocus && lastFocus.focus) {
       try { lastFocus.focus(); } catch (_) {}
     }
+    lastFocus = null;
   }
 
   function onKey(ev) {
     if (ev.key === 'Escape') {
       const foot = $('firmware-modal-foot');
       const confirming = foot && foot.querySelector('[data-fw="confirm"]');
+      // Always stop so the drilldown under us does not also close.
+      ev.preventDefault();
+      ev.stopPropagation();
       if (confirming && !confirming.disabled) {
-        ev.preventDefault();
         closeModal();
       } else if (!activeJobId) {
-        ev.preventDefault();
         closeModal();
       }
+      // During an active job Escape is ignored (progress stays); focus stays in dialog.
     }
   }
 
@@ -185,7 +189,16 @@
 
   function cloudLink(label) {
     if (hooks.cloudLinkHtml && hooks.cloudUrl) {
-      return hooks.cloudLinkHtml(hooks.cloudUrl('network'), label || 'Open UniFi');
+      return hooks.cloudLinkHtml(
+        hooks.cloudUrl('network'),
+        label || 'Open UniFi',
+        '',
+        isDemo() ? 'Cloud console link is off in demo — no live UniFi session' : 'Open in UniFi'
+      );
+    }
+    if (isDemo()) {
+      return '<span class="cloud-link cloud-link-disabled" aria-disabled="true" title="Cloud console link is off in demo">' +
+        esc(label || 'Open UniFi') + ' <em class="demo-link-off-hint">(demo · link off)</em></span>';
     }
     return '<a class="cloud-link" href="https://unifi.ui.com" target="_blank" rel="noopener noreferrer">' +
       esc(label || 'Open UniFi') + ' <span aria-hidden="true">↗</span></a>';
@@ -255,10 +268,14 @@
       '<label class="firmware-ack"><input type="checkbox" id="fw-ack-outage" /> I understand this can take the site offline</label>' +
       '</div>';
     setBody(html);
-    setFoot(
-      '<button type="button" class="btn btn-ghost" data-fw="cancel">Cancel</button>' +
-      '<button type="button" class="btn" data-fw="confirm" disabled>Update 0 devices</button>'
-    );
+    let foot =
+      '<button type="button" class="btn btn-ghost" data-fw="cancel">Cancel</button>';
+    if (plan.demo || isDemo()) {
+      foot += '<button type="button" class="btn btn-ghost" data-fw="demo-fail" title="Demo only — runs the canned failure path">' +
+        'Demo: simulate failure</button>';
+    }
+    foot += '<button type="button" class="btn" data-fw="confirm" disabled>Update 0 devices</button>';
+    setFoot(foot);
     openModal();
     bindConfirm(plan);
   }
@@ -497,6 +514,19 @@
     if (t.getAttribute('data-fw') === 'cancel' || t.getAttribute('data-fw') === 'close') {
       ev.preventDefault();
       closeModal();
+      return;
+    }
+    if (t.getAttribute('data-fw') === 'demo-fail') {
+      ev.preventDefault();
+      if (!isDemo()) return;
+      closeModal();
+      openUpdateFlow({
+        siteId: 'demo-site-south',
+        deviceId: 'demo-dev-ap-fail',
+        deviceName: 'AP-Fail',
+        kind: 'network',
+        forceFail: true,
+      });
       return;
     }
     if (t.getAttribute('data-fw') === 'stop' && activeJobId) {
