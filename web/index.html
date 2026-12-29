@@ -6,37 +6,76 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338BDF8' stroke-width='2.2'%3E%3Cpath d='M5 12.55a11 11 0 0 1 14.08 0'/%3E%3Cpath d='M8.53 16.11a6 6 0 0 1 6.95 0'/%3E%3Ccircle cx='12' cy='20' r='1.5' fill='%2338BDF8'/%3E%3C/svg%3E" />
   <title>UniFi Command Console · Blood Read-Only</title>
   <script>
-    /* Apply saved / linked skin before first paint (no flash, no layout shift). ?skin= overrides localStorage. */
+    /* Apply saved / linked skin before first paint (no flash). ?skin= overrides localStorage.
+       Keep this list in sync with web/skins.js (DEFAULT_SKIN = hifi). */
     (function () {
-      var skin = 'hifi';
+      var DEFAULT_SKIN = 'hifi';
+      var SKINS = { unifi: 1, hifi: 1, robbie: 1 };
+      function normalize(v) {
+        var s = String(v || '').trim().toLowerCase();
+        return SKINS[s] ? s : DEFAULT_SKIN;
+      }
+      var skin = DEFAULT_SKIN;
       try {
         var q = new URLSearchParams(location.search).get('skin');
-        if (q === 'hifi' || q === 'unifi') skin = q;
-        else {
-          var saved = localStorage.getItem('unifi_console_skin');
-          if (saved === 'hifi' || saved === 'unifi') skin = saved;
-        }
+        if (q) skin = normalize(q);
+        else skin = normalize(localStorage.getItem('unifi_console_skin'));
       } catch (e) {}
       document.documentElement.setAttribute('data-skin', skin);
     })();
   </script>
   <link rel="stylesheet" href="/assets/tokens.css" />
   <link rel="stylesheet" href="/assets/app.css" />
+  <link rel="stylesheet" href="/assets/robbie.css" />
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to telemetry</a>
+
+  <!-- Robbie dusk backdrop (original SVG); inert for other skins via CSS -->
+  <div class="robbie-sky" aria-hidden="true"></div>
+
+  <!-- Robbie floating icon rail (desktop); hidden unless data-skin=robbie -->
+  <nav class="robbie-rail" id="robbie-rail" aria-label="Robbie shortcuts" hidden>
+    <button type="button" class="robbie-rail-btn" data-robbie-jump="gauges" title="Gauges" aria-label="Gauges">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 12 L16 9"/><path d="M8 16h8"/></svg>
+    </button>
+    <button type="button" class="robbie-rail-btn" data-robbie-jump="topology" title="Topology" aria-label="Topology">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M8.2 11.2 L15.5 8.2M8.2 12.8 L15.5 15.8"/></svg>
+    </button>
+    <button type="button" class="robbie-rail-btn" data-robbie-jump="hosts" title="Hosts" aria-label="Hosts">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M8 19h8M12 16v3"/></svg>
+    </button>
+    <button type="button" class="robbie-rail-btn" data-robbie-jump="agents" title="Agents" aria-label="Agents">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.2 4.5L19 9l-3.5 3.1L16.4 17 12 14.8 7.6 17l.9-4.9L5 9l4.8-1.5L12 3z"/></svg>
+    </button>
+    <button type="button" class="robbie-rail-btn" data-robbie-jump="activity" title="Activity" aria-label="Activity">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>
+    </button>
+  </nav>
 
   <header class="topbar" role="banner">
     <div class="topbar-left">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="brand-mark-unifi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M5 12.55a11 11 0 0 1 14.08 0" />
             <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
             <circle cx="12" cy="20" r="1.4" fill="currentColor" />
           </svg>
+          <!-- Original Robbie mark: dusk disc (not copied from reference) -->
+          <svg class="brand-mark-robbie" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <defs>
+              <linearGradient id="robbieMarkGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#F2B06A"/>
+                <stop offset="1" stop-color="#C45C6A"/>
+              </linearGradient>
+            </defs>
+            <circle cx="12" cy="12" r="9" fill="url(#robbieMarkGrad)"/>
+            <path d="M4 15.5 C8 13 16 13 20 15.5" fill="none" stroke="#2A1540" stroke-width="1.4" opacity="0.45"/>
+          </svg>
         </span>
-        <span>UNIFI COMMAND</span>
+        <span class="brand-text-default">UNIFI COMMAND</span>
+        <span class="brand-text-robbie"><strong>Dashboard</strong> <span class="brand-sub">Homelab</span></span>
       </div>
       <span class="micro-tag">Read-Only</span>
       <span class="micro-tag demo-tag" id="demo-tag" hidden>Demo data</span>
@@ -81,9 +120,15 @@
                  aria-valuemin="0" aria-valuemax="100" aria-valuenow="22" aria-label="HiFi music volume" />
         </label>
       </div>
+      <div class="robbie-status-chips" id="robbie-status-chips" hidden aria-hidden="true">
+        <span class="robbie-chip" id="robbie-chip-demo" hidden><span class="s-dot ok" aria-hidden="true"></span>Demo</span>
+        <span class="robbie-chip" id="robbie-chip-tailnet"><span class="s-dot ok" aria-hidden="true"></span>Tailscale</span>
+        <span class="robbie-chip robbie-chip-clock tabular" id="robbie-chip-clock" aria-live="polite"></span>
+      </div>
       <div class="skin-switch" id="skin-switch" role="group" aria-label="Console skin">
         <button type="button" data-skin-choice="unifi" aria-pressed="false">UniFi</button>
         <button type="button" data-skin-choice="hifi" aria-pressed="true">HiFi</button>
+        <button type="button" data-skin-choice="robbie" aria-pressed="false">Robbie</button>
       </div>
       <button type="button" class="btn" id="refresh-btn">Refresh</button>
       <a class="btn btn-ghost logout-link" id="logout-link" href="https://auth.nijemtech.com/logout"
@@ -93,7 +138,12 @@
 
   <main id="main-content" class="container">
     <div id="view-devices" role="tabpanel" aria-labelledby="tab-devices">
-      <section aria-labelledby="lbl-telemetry">
+      <header class="robbie-page-head" id="robbie-page-head" hidden>
+        <h1 class="robbie-page-title" id="robbie-page-title">Connections</h1>
+        <p class="robbie-page-sub" id="robbie-page-sub"></p>
+      </header>
+
+      <section id="section-gauges" aria-labelledby="lbl-telemetry">
         <div class="section-head">
           <h2 id="lbl-telemetry" class="section-label">
             LIVE TELEMETRY GAUGES
@@ -263,6 +313,7 @@
 
   <div class="cell-popover" id="cell-popover" role="tooltip" hidden></div>
 
+  <script src="/assets/skins.js"></script>
   <script src="/assets/topology-layout.js"></script>
   <script src="/assets/vu-needles.js"></script>
   <script src="/assets/hifi-music.js"></script>

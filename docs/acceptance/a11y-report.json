@@ -80,5 +80,39 @@
         "nodes": 1
       }
     ]
+  },
+  {
+    "skin": "robbie",
+    "view": "devices+modal",
+    "violations": []
+  },
+  {
+    "skin": "robbie",
+    "view": "devices",
+    "violations": []
+  },
+  {
+    "skin": "robbie",
+    "view": "agents",
+    "violations": [
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "help": "Page should contain a level-one heading",
+        "nodes": 1
+      }
+    ]
+  },
+  {
+    "skin": "robbie",
+    "view": "activity",
+    "violations": [
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "help": "Page should contain a level-one heading",
+        "nodes": 1
+      }
+    ]
   }
 ]

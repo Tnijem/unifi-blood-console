@@ -53,7 +53,7 @@ async function main() {
   });
   const report = [];
   try {
-    for (const skin of ['hifi', 'unifi']) {
+    for (const skin of ['hifi', 'unifi', 'robbie']) {
       for (const view of VIEWS) {
         const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
         await page.goto(`${BASE}/?skin=${skin}&demo=1`, { waitUntil: 'networkidle', timeout: 60000 });

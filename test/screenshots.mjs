@@ -1,5 +1,5 @@
 /**
- * Capture acceptance screenshots for both skins at 1440 / 1024 / 850 / 390,
+ * Capture acceptance screenshots for all three skins at 1440 / 1024 / 850 / 390,
  * plus open modals at 390x664. Writes under docs/acceptance/.
  * Also records page scroll heights into docs/acceptance/heights.json.
  */
@@ -40,7 +40,7 @@ async function main() {
   });
 
   try {
-    for (const skin of ['hifi', 'unifi']) {
+    for (const skin of ['hifi', 'unifi', 'robbie']) {
       for (const width of WIDTHS) {
         const height = width === 390 ? 844 : 900;
         const page = await browser.newPage({
@@ -71,11 +71,12 @@ async function main() {
         await page.click('#tab-devices');
         await settle(page, 400);
         const protectBtn = await page.$('#scope-switch [data-scope="protect"]');
-        if (protectBtn) {
+        if (protectBtn && await protectBtn.isVisible()) {
           await protectBtn.click();
           await settle(page, 700);
           await shot(page, `${skin}-scope-protect-${width}`);
-          await page.click('#scope-switch [data-scope="all"]');
+          const allBtn = await page.$('#scope-switch [data-scope="all"]');
+          if (allBtn && await allBtn.isVisible()) await allBtn.click();
           await settle(page, 400);
         }
 

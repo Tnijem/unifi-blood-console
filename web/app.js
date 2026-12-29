@@ -164,11 +164,27 @@
     return '<span class="status-inline ' + cls + '"><span class="s-dot" aria-hidden="true"></span><span>' + esc(label) + '</span></span>';
   }
 
+  const Skins = (typeof window !== 'undefined' && window.UniFiSkins) ? window.UniFiSkins : {
+    DEFAULT_SKIN: 'hifi',
+    ROBBIE_LABEL: 'Robbie',
+    SKINS: [{ id: 'unifi', label: 'UniFi' }, { id: 'hifi', label: 'HiFi' }, { id: 'robbie', label: 'Robbie' }],
+    normalizeSkin: (v) => {
+      const s = String(v || '').trim().toLowerCase();
+      return (s === 'unifi' || s === 'hifi' || s === 'robbie') ? s : 'hifi';
+    },
+    isHifi: (v) => String(v) === 'hifi',
+    isRobbie: (v) => String(v) === 'robbie',
+  };
+
+  function activeSkin() {
+    return Skins.normalizeSkin(document.documentElement.getAttribute('data-skin'));
+  }
+
   function gaugeSvg(pct, colorVar, primaryText, secondaryText, meterId) {
     const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
     const fillLen = (clamped / 100) * ARC_VISIBLE;
-    const skin = document.documentElement.getAttribute('data-skin') || 'hifi';
-    const hifi = skin === 'hifi';
+    const skin = activeSkin();
+    const hifi = Skins.isHifi(skin);
     const missing = !Number.isFinite(pct);
     return (
       '<div class="gauge-svg-wrap"' + (hifi ? ' aria-hidden="true"' : '') + '>' +
@@ -291,7 +307,7 @@
 
   function syncVuNeedles(root, specs) {
     if (!vuEngine || !vuApi) return;
-    if ((document.documentElement.getAttribute('data-skin') || '') !== 'hifi') {
+    if (!Skins.isHifi(activeSkin())) {
       vuEngine.stopLoop();
       return;
     }
@@ -702,7 +718,7 @@
 
   function renderHeader() {
     const rt = (state.raw && state.raw.runtime) || {};
-    const titleEl = document.querySelector('.brand span:last-child');
+    const titleEl = document.querySelector('.brand-text-default');
     if (titleEl && rt.consoleTitle) titleEl.textContent = rt.consoleTitle;
 
     const pillText = $('runtime-pill-text');
@@ -1147,13 +1163,13 @@
     }]);
     bindVuHold(paGrid);
     // Protect Cameras VU meter / radial gauge opens the same cameras drill-down
-    const skin = document.documentElement.getAttribute('data-skin') || 'hifi';
+    const skin = activeSkin();
     paGrid.querySelectorAll('.pa-body-split > .gauge-svg-wrap, .pa-body-split > .vu-wrap, .pa-body-split > .vu-readout').forEach((el) => {
       const isVu = el.classList.contains('vu-wrap') || el.classList.contains('vu-readout');
       const isSvg = el.classList.contains('gauge-svg-wrap');
       // Only the visible skin control is keyboard-focusable (avoids aria-hidden + focus).
-      if (skin === 'hifi' && isSvg) return;
-      if (skin !== 'hifi' && isVu) return;
+      if (Skins.isHifi(skin) && isSvg) return;
+      if (!Skins.isHifi(skin) && isVu) return;
       el.classList.add('pa-gauge-click');
       if (isVu) el.removeAttribute('aria-hidden');
       el.setAttribute('role', 'button');
@@ -1797,6 +1813,7 @@
     if (state.view === 'agents' && typeof renderAgents === 'function') renderAgents();
     if (state.view === 'activity' && typeof renderActivity === 'function') renderActivity();
     if (devices && typeof startTopologyMotion === 'function') startTopologyMotion();
+    updateRobbiePageSub();
   }
 
   function applyScope() {
@@ -2018,9 +2035,9 @@
     }
   });
 
-  // ---- Skin switcher: UniFi | HiFi (persisted in localStorage 'unifi_console_skin') ----
+  // ---- Skin switcher: UniFi | HiFi | Robbie (localStorage 'unifi_console_skin') ----
   function currentSkin() {
-    return document.documentElement.getAttribute('data-skin') === 'hifi' ? 'hifi' : 'unifi';
+    return activeSkin();
   }
 
   function syncSkinSwitch() {
@@ -2028,16 +2045,65 @@
     const sw = $('skin-switch');
     if (!sw) return;
     sw.querySelectorAll('[data-skin-choice]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(b.getAttribute('data-skin-choice') === skin));
+      const id = b.getAttribute('data-skin-choice');
+      b.setAttribute('aria-pressed', String(id === skin));
+      if (id === 'robbie') b.textContent = Skins.ROBBIE_LABEL;
     });
+    syncRobbieChrome();
+  }
+
+  function syncRobbieChrome() {
+    const robbie = Skins.isRobbie(currentSkin());
+    const rail = $('robbie-rail');
+    const head = $('robbie-page-head');
+    const chips = $('robbie-status-chips');
+    if (rail) {
+      rail.hidden = !robbie;
+      rail.setAttribute('aria-hidden', robbie ? 'false' : 'true');
+    }
+    if (head) {
+      head.hidden = !robbie;
+    }
+    if (chips) {
+      chips.hidden = !robbie;
+      chips.setAttribute('aria-hidden', robbie ? 'false' : 'true');
+    }
+    const demoChip = $('robbie-chip-demo');
+    if (demoChip) demoChip.hidden = !(robbie && isDemoMode());
+    updateRobbiePageSub();
+  }
+
+  function updateRobbiePageSub() {
+    const sub = $('robbie-page-sub');
+    if (!sub || !Skins.isRobbie(currentSkin())) return;
+    const m = state.model || {};
+    const hosts = typeof allHostCards === 'function' ? allHostCards() : [];
+    const online = hosts.filter((h) => h.connectionType !== 'offline').length;
+    const total = hosts.length;
+    const sites = (m.sites || []).length;
+    if (state.view === 'agents') {
+      sub.textContent = ($('agents-summary-sub') && $('agents-summary-sub').textContent) || 'Homelab agents';
+      const title = $('robbie-page-title');
+      if (title) title.textContent = 'Agents';
+      return;
+    }
+    if (state.view === 'activity') {
+      sub.textContent = ($('activity-summary-sub') && $('activity-summary-sub').textContent) || 'Recent events';
+      const title = $('robbie-page-title');
+      if (title) title.textContent = 'Activity';
+      return;
+    }
+    const title = $('robbie-page-title');
+    if (title) title.textContent = 'Connections';
+    if (total) sub.textContent = online + ' of ' + total + ' hosts online · ' + sites + ' sites';
+    else sub.textContent = sites + ' sites · ' + ((m.devices || []).length) + ' UniFi devices';
   }
 
   function setSkin(skin, persist) {
-    const next = skin === 'hifi' ? 'hifi' : 'unifi';
+    const next = Skins.normalizeSkin(skin);
     document.documentElement.setAttribute('data-skin', next);
     if (persist) {
       try { localStorage.setItem('unifi_console_skin', next); } catch (e) {}
-      // Drop a ?skin= override from the URL so the saved choice wins on reload
       try {
         const url = new URL(location.href);
         if (url.searchParams.has('skin')) {
@@ -2047,16 +2113,19 @@
       } catch (e) {}
     }
     syncSkinSwitch();
-    if (next === 'hifi') {
+    if (Skins.isHifi(next)) {
       if (vuEngine) vuEngine.ensureLoop();
-      if (window.UniFiHifiMusic && typeof window.UniFiHifiMusic.onSkin === 'function') {
-        window.UniFiHifiMusic.onSkin('hifi');
-      }
-    } else {
-      if (vuEngine) vuEngine.stopLoop();
-      if (window.UniFiHifiMusic && typeof window.UniFiHifiMusic.onSkin === 'function') {
-        window.UniFiHifiMusic.onSkin('unifi');
-      }
+    } else if (vuEngine) {
+      vuEngine.stopLoop();
+    }
+    if (window.UniFiHifiMusic && typeof window.UniFiHifiMusic.onSkin === 'function') {
+      window.UniFiHifiMusic.onSkin(Skins.isHifi(next) ? 'hifi' : next);
+    }
+    // Re-render visible skin-specific chrome (VU vs radial, device card art).
+    if (state.raw) {
+      if (typeof renderGauges === 'function') renderGauges();
+      if (typeof renderProtectAndAccess === 'function') renderProtectAndAccess();
+      if (typeof renderDeviceCards === 'function') renderDeviceCards();
     }
   }
 
@@ -2068,8 +2137,99 @@
   }
   syncSkinSwitch();
 
+  const robbieRail = $('robbie-rail');
+  if (robbieRail) {
+    robbieRail.querySelectorAll('[data-robbie-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const jump = btn.getAttribute('data-robbie-jump');
+        if (jump === 'agents') {
+          state.view = 'agents';
+          applyView();
+          return;
+        }
+        if (jump === 'activity') {
+          state.view = 'activity';
+          applyView();
+          return;
+        }
+        state.view = 'devices';
+        applyView();
+        const map = { gauges: 'section-gauges', topology: 'section-topology', hosts: 'section-hosts' };
+        const el = $(map[jump] || jump);
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+  }
+
+  function tickRobbieClock() {
+    const el = $('robbie-chip-clock');
+    if (!el || !Skins.isRobbie(currentSkin())) return;
+    try {
+      el.textContent = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+      }).format(new Date());
+    } catch (e) {
+      el.textContent = new Date().toLocaleTimeString();
+    }
+  }
+  setInterval(tickRobbieClock, 1000);
+  tickRobbieClock();
+
   // ---- Homelab feeds: topology, tailnet, traffic, agents, activity, LM Studio ----
   const topoMotion = { raf: 0, packets: [], links: [], running: false };
+
+  function stopTopologyMotion() {
+    topoMotion.running = false;
+    if (topoMotion.raf) cancelAnimationFrame(topoMotion.raf);
+    topoMotion.raf = 0;
+  }
+
+  function startTopologyMotion() {
+    stopTopologyMotion();
+    if (state.view !== 'devices') return;
+    if (prefersReducedMotion() || document.hidden) return;
+    const svg = document.querySelector('#topology-map .topology-svg');
+    if (!svg || !topoMotion.packets.length) return;
+    topoMotion.running = true;
+    let last = performance.now();
+    const tick = (now) => {
+      if (!topoMotion.running || document.hidden || state.view !== 'devices') {
+        stopTopologyMotion();
+        return;
+      }
+      const dt = Math.min(48, now - last) / 1000;
+      last = now;
+      topoMotion.packets.forEach((p) => {
+        p.t = (p.t + p.speed * dt) % 1;
+        const link = topoMotion.links[p.linkIdx];
+        if (!link) return;
+        const t = p.t;
+        let x;
+        let y;
+        if (link.mx != null && link.my != null) {
+          const u = 1 - t;
+          x = u * u * link.x1 + 2 * u * t * link.mx + t * t * link.x2;
+          y = u * u * link.y1 + 2 * u * t * link.my + t * t * link.y2;
+        } else {
+          x = link.x1 + (link.x2 - link.x1) * t;
+          y = link.y1 + (link.y2 - link.y1) * t;
+        }
+        p.el.setAttribute('cx', x.toFixed(1));
+        p.el.setAttribute('cy', y.toFixed(1));
+      });
+      topoMotion.raf = requestAnimationFrame(tick);
+    };
+    topoMotion.raf = requestAnimationFrame(tick);
+  }
+
+  function topologyGraph() {
+    const raw = state.homelab.topology;
+    if (raw && asArray(raw.nodes).length) return raw;
+    return synthesizeTopology();
+  }
 
   function asArray(v) {
     return Array.isArray(v) ? v : [];
@@ -2692,6 +2852,28 @@
     return '<div class="metric-row"><span>' + esc(label) + '</span><span class="metric-track"><span class="metric-fill ' + tone + '" style="width:' + clamped.toFixed(0) + '%"></span></span><span class="metric-val tabular">' + clamped.toFixed(0) + '%</span></div>';
   }
 
+  function deviceCardArt(card) {
+    const kind = String((card && (card.typeLabel || card.kind || card.connectionType)) || '').toLowerCase();
+    // Original line icons — not product photos.
+    if (/phone|iphone|android|mobile/.test(kind)) {
+      return '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="22" y="8" width="20" height="48" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="32" cy="48" r="2" fill="currentColor"/></svg>';
+    }
+    if (/pad|tablet/.test(kind)) {
+      return '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="14" y="10" width="36" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="32" cy="48" r="1.8" fill="currentColor"/></svg>';
+    }
+    if (/server|nas|unraid|proxmox|rack/.test(kind)) {
+      return '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="14" width="40" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="32" width="40" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="20" cy="21" r="2" fill="currentColor"/><circle cx="20" cy="39" r="2" fill="currentColor"/></svg>';
+    }
+    if (/pi|raspberry|sbc/.test(kind)) {
+      return '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="18" width="44" height="28" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M18 18v-4M26 18v-4M38 18v-4M46 18v-4M18 46v4M26 46v4M38 46v4M46 46v4" stroke="currentColor" stroke-width="2"/></svg>';
+    }
+    if (/gateway|router|ap|uap|udm|uxg/.test(kind)) {
+      return '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 40h44v8H10z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 40V28h24v12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 28V16M24 20c4-6 12-6 16 0" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+    }
+    // Laptop / default host
+    return '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="14" width="40" height="26" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 44h48l-4-4H12z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  }
+
   function renderDeviceCards() {
     const grid = $('device-card-grid');
     const chips = $('device-filter-chips');
@@ -2763,6 +2945,7 @@
       }
       return (
         '<button type="button" class="device-card" data-card-id="' + esc(c.id) + '" title="Inspect ' + esc(c.name) + '">' +
+          '<div class="device-card-art" aria-hidden="true">' + deviceCardArt(c) + '</div>' +
           '<div class="device-card-head">' +
             '<div style="min-width:0">' +
               '<div class="device-card-type">' + esc(c.typeLabel) + '</div>' +
@@ -2776,6 +2959,7 @@
         '</button>'
       );
     }).join('');
+    updateRobbiePageSub();
 
     grid.querySelectorAll('[data-card-id]').forEach((btn) => {
       btn.addEventListener('click', () => {

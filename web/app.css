@@ -1773,6 +1773,7 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
+.device-card-art { display: none; }
 .device-card {
   appearance: none;
   width: 100%;

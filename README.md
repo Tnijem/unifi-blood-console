@@ -6,7 +6,7 @@ Live host: `https://noc.nijemtech.com` (nginx auth on Morpheus → `127.0.0.1:87
 
 ## Features
 
-- **Two skins**: UniFi petrol-slate gauges and the default **HiFi** Marantz 2245 VU-meter skin.
+- **Three skins**: UniFi petrol-slate gauges, default **HiFi** Marantz 2245 VU meters, and **Robbie** dusk-glass (original artwork).
 - **Devices / Agents / Activity** views with animated fleet topology, host cards, traffic sparklines, agents ingest, and activity timeline.
 - **Click-anywhere drill-down modals** (shared sortable / resizable table).
 - **Optional feeds**: UniFi Site Manager, Protect, Access, Tailscale (`tailscale status --json` or API), LM Studio, agents JSON ingest.
@@ -38,13 +38,17 @@ Blood serves the original UniFi overview only (no Tailscale / agents / LM Studio
 
 ## Skins
 
-Toggle **UniFi | HiFi** in the top bar (saved in `localStorage` as `unifi_console_skin`). Link with `?skin=hifi` or `?skin=unifi`.
+Toggle **UniFi | HiFi | Robbie** in the top bar (saved in `localStorage` as `unifi_console_skin`; default **HiFi**). Link with `?skin=hifi`, `?skin=unifi`, or `?skin=robbie`. Unknown values fall back to HiFi. Skin ids and the Robbie label live in `web/skins.js`.
 
 ![HiFi devices overview](docs/acceptance/hifi-devices-1440.png)
 
 ![UniFi devices overview](docs/acceptance/unifi-devices-1440.png)
 
-More acceptance shots (both skins @ 1440 / 850 / 390, plus 390×664 modals) live in [`docs/acceptance/`](docs/acceptance/).
+![Robbie devices overview](docs/acceptance/robbie-devices-1440.png)
+
+More acceptance shots (all three skins @ 1440 / 1024 / 850 / 390, plus 390×664 modals) live in [`docs/acceptance/`](docs/acceptance/).
+
+**Robbie** uses an original dusk SVG background and mark, smoked-glass panels, mint status dots, and warm-gold topology packets. Music and VU needles remain **HiFi-only**. Same data and shared components as the other skins — not a fork.
 
 ## Demo mode
 
