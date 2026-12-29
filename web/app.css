@@ -922,10 +922,13 @@ table.data-table.compact tbody td { height: 30px; font-size: 12px; }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   font-size: 12px;
   color: var(--text-muted);
   flex-shrink: 0;
 }
+.modal-foot > * { min-width: 0; }
 
 /* Hover popover for truncated cells / WAN segments */
 .cell-popover {
@@ -1668,10 +1671,11 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 .topology-swatch.tailnet { background: var(--status-ok); }
 .topology-swatch.offline { background: var(--status-crit); }
 
-.topology-node:focus { outline: none; }
-.topology-node:focus-visible .topology-node-disk {
+.topology-node-disk:focus { outline: none; }
+.topology-node-disk:focus-visible {
   stroke: var(--border-focus);
   stroke-width: 2.4;
+  filter: drop-shadow(0 0 0 2px var(--bg-canvas));
 }
 
 /* Device / host cards */
@@ -1794,8 +1798,10 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 .sparkline {
   display: block;
   width: 100%;
+  max-width: none;
   height: 72px;
 }
+.spark-card .sparkline { min-width: 100%; }
 .sparkline .spark-area-rx { fill: rgba(56, 189, 248, 0.18); }
 .sparkline .spark-area-tx { fill: rgba(52, 211, 153, 0.16); }
 .sparkline .spark-line-rx { fill: none; stroke: var(--accent-cyan); stroke-width: 1.6; }

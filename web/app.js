@@ -167,8 +167,10 @@
   function gaugeSvg(pct, colorVar, primaryText, secondaryText) {
     const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
     const fillLen = (clamped / 100) * ARC_VISIBLE;
+    const skin = document.documentElement.getAttribute('data-skin') || 'hifi';
+    const hifi = skin === 'hifi';
     return (
-      '<div class="gauge-svg-wrap">' +
+      '<div class="gauge-svg-wrap"' + (hifi ? ' aria-hidden="true"' : '') + '>' +
         '<svg class="gauge-svg" viewBox="0 0 120 120" aria-hidden="true">' +
           '<circle cx="60" cy="60" r="' + ARC_R + '" fill="none" stroke="var(--gauge-track)" stroke-width="8" stroke-linecap="round" ' +
             'stroke-dasharray="' + ARC_VISIBLE.toFixed(2) + ' ' + ARC_C.toFixed(2) + '" transform="rotate(150 60 60)" />' +
@@ -181,7 +183,7 @@
         '</div>' +
       '</div>' +
       vuMeterSvg(clamped, 'g') +
-      '<div class="vu-readout">' +
+      '<div class="vu-readout"' + (hifi ? '' : ' aria-hidden="true"') + '>' +
         (function () {
           // Percentage reads on the left; ratio / sub-stat on the right
           const pIsPct = /%/.test(String(primaryText)) || !secondaryText || !/%/.test(String(secondaryText));
@@ -649,16 +651,20 @@
 
     const pillText = $('runtime-pill-text');
     if (pillText) {
+      const lang = String(rt.language || 'Blood').toUpperCase();
       const ver = String(rt.version || '0.0.25').replace(/^v/i, '');
-      pillText.textContent = 'BLOOD v' + ver + ' · ' + fmtBytes(rt.binaryBytes) + ' · ' + (rt.pollMs || 0) + ' ms';
+      const size = rt.binaryBytes ? (' · ' + fmtBytes(rt.binaryBytes)) : '';
+      pillText.textContent = lang + ' v' + ver + size + ' · ' + (rt.pollMs || 0) + ' ms';
     }
     const demoOn = isDemoMode();
     const demoTag = $('demo-tag');
     if (demoTag) demoTag.hidden = !demoOn;
     const demoToggle = $('demo-toggle');
     if (demoToggle) {
+      const label = demoOn ? 'Demo mode on' : 'Demo mode';
       demoToggle.setAttribute('aria-pressed', String(demoOn));
-      demoToggle.textContent = demoOn ? 'Demo mode on' : 'Demo mode';
+      demoToggle.removeAttribute('aria-label');
+      demoToggle.textContent = label;
     }
     const upd = $('updated-text');
     if (upd) {
@@ -768,7 +774,7 @@
 
     const grid = $('gauge-grid');
     grid.innerHTML = gauges.map((g) => (
-      '<button type="button" class="gauge-tile" data-gauge="' + g.id + '" aria-label="Inspect ' + esc(g.title) + ': ' + esc(g.primary) + '">' +
+      '<button type="button" class="gauge-tile" data-gauge="' + g.id + '" title="Inspect ' + esc(g.title) + '">' +
         '<div class="gauge-head">' +
           '<span class="gauge-title">' + esc(g.title) + '</span>' +
           '<span class="gauge-head-right">' +
@@ -1045,11 +1051,18 @@
 
     swingNeedles(paGrid);
     // Protect Cameras VU meter / radial gauge opens the same cameras drill-down
+    const skin = document.documentElement.getAttribute('data-skin') || 'hifi';
     paGrid.querySelectorAll('.pa-body-split > .gauge-svg-wrap, .pa-body-split > .vu-wrap, .pa-body-split > .vu-readout').forEach((el) => {
+      const isVu = el.classList.contains('vu-wrap') || el.classList.contains('vu-readout');
+      const isSvg = el.classList.contains('gauge-svg-wrap');
+      // Only the visible skin control is keyboard-focusable (avoids aria-hidden + focus).
+      if (skin === 'hifi' && isSvg) return;
+      if (skin !== 'hifi' && isVu) return;
       el.classList.add('pa-gauge-click');
+      if (isVu) el.removeAttribute('aria-hidden');
       el.setAttribute('role', 'button');
       el.setAttribute('tabindex', '0');
-      el.setAttribute('aria-label', 'Inspect Protect cameras');
+      el.setAttribute('title', 'Inspect Protect cameras');
       const open = () => openProtectModal('Protect Cameras', m.protectSiteName, m.protectCameras);
       el.addEventListener('click', open);
       el.addEventListener('keydown', (ev) => {
@@ -1226,7 +1239,12 @@
     syncModalControls();
     renderModalTable();
     $('drilldown-modal').hidden = false;
-    $('modal-search').focus();
+    // Avoid popping the virtual keyboard on narrow viewports.
+    if (window.matchMedia && window.matchMedia('(min-width: 821px)').matches) {
+      $('modal-search').focus();
+    } else {
+      $('modal-close-btn').focus();
+    }
   }
 
   function closeModal() {
@@ -1487,7 +1505,7 @@
         const act = b.getAttribute('data-view') === state.view;
         b.classList.toggle('active', act);
         b.setAttribute('aria-selected', String(act));
-        b.setAttribute('aria-pressed', String(act));
+        b.removeAttribute('aria-pressed');
       });
     }
     if (devices) applyScope();
@@ -2233,9 +2251,13 @@
       const lx = hub ? p.x : (left ? p.x - 16 : right ? p.x + 16 : p.x);
       const labelY = hub ? (p.y - 22) : (p.y + 28);
       const kindY = hub ? (p.y - 10) : (p.y + 40);
+      // Keep labels outside the focusable control so visible SVG text is not
+      // required to match aria-label (axe label-content-name-mismatch).
       parts.push(
-        '<g class="topology-node' + (hub ? ' topology-hub' : '') + (n.online ? ' ' + sev : ' offline crit') + '" tabindex="0" role="button" data-node-id="' + esc(n.id) + '" aria-label="' + esc(n.name + ', ' + (n.online ? 'online' : 'offline')) + '">' +
-          '<circle class="topology-node-disk" cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (hub ? 16 : (n.kind === 'gateway' ? 8 : 12)) + '" />' +
+        '<g class="topology-node' + (hub ? ' topology-hub' : '') + (n.online ? ' ' + sev : ' offline crit') + '" data-node-id="' + esc(n.id) + '">' +
+          '<circle class="topology-node-disk" tabindex="0" role="button" focusable="true" data-node-id="' + esc(n.id) + '" ' +
+            'aria-label="' + esc(n.name + ', ' + n.kind + ', ' + (n.online ? 'online' : 'offline')) + '" ' +
+            'cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (hub ? 16 : (n.kind === 'gateway' ? 8 : 12)) + '" />' +
           (showLabel ? '<text class="topology-node-label" text-anchor="' + anchor + '" x="' + lx.toFixed(1) + '" y="' + labelY.toFixed(1) + '">' + esc(n.name.length > 16 ? n.name.slice(0, 15) + '…' : n.name) + '</text>' : '') +
           (showLabel ? '<text class="topology-node-kind" text-anchor="' + anchor + '" x="' + lx.toFixed(1) + '" y="' + kindY.toFixed(1) + '">' + esc(n.kind) + '</text>' : '') +
         '</g>'
@@ -2251,7 +2273,8 @@
         '.</div>');
     }
     host.innerHTML = parts.join('');
-    host.setAttribute('role', 'img');
+    host.setAttribute('role', 'group');
+    host.setAttribute('aria-label', 'Animated fleet topology map');
 
     const packetEls = host.querySelectorAll('.topology-packet');
     let pIdx = 0;
@@ -2303,7 +2326,7 @@
       });
     };
 
-    host.querySelectorAll('[data-node-id]').forEach((el) => {
+    host.querySelectorAll('.topology-node-disk[role="button"]').forEach((el) => {
       el.addEventListener('click', () => openNode(el.getAttribute('data-node-id')));
       el.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') {
@@ -2465,7 +2488,7 @@
         metricsHtml = '<div class="metric-unavailable">' + esc(c.metricsReason || 'Metrics unavailable') + '</div>';
       }
       return (
-        '<button type="button" class="device-card" data-card-id="' + esc(c.id) + '" aria-label="Inspect ' + esc(c.name) + '">' +
+        '<button type="button" class="device-card" data-card-id="' + esc(c.id) + '" title="Inspect ' + esc(c.name) + '">' +
           '<div class="device-card-head">' +
             '<div style="min-width:0">' +
               '<div class="device-card-type">' + esc(c.typeLabel) + '</div>' +
@@ -2488,6 +2511,7 @@
           openDevicesModal(card.name + ' — Gateway devices', 'UniFi gateway · ' + card.name, state.model.devices.filter((d) => d.hostId === card.hostId));
           return;
         }
+        const m = card.metrics || {};
         openModal({
           title: card.name,
           context: card.typeLabel + ' · ' + card.connectionType,
@@ -2502,6 +2526,10 @@
             ip: card.ip,
             version: card.version,
             connectionType: card.connectionType,
+            cpu: m.cpu != null ? m.cpu : null,
+            ram: m.ram != null ? m.ram : null,
+            storage: m.storage != null ? m.storage : null,
+            uptime: m.uptime != null ? m.uptime : null,
             detail: card.metrics ? 'Live host metrics' : (card.metricsReason || 'Metrics unavailable')
           }],
           columns: [
@@ -2509,7 +2537,12 @@
             { key: 'status', label: 'Status', width: 120, render: (r) => statusMeta(r.sev, r.status) },
             { key: 'kind', label: 'Type', width: 130 },
             { key: 'ip', label: 'Address', width: 140, mono: true },
-            { key: 'model', label: 'System', width: 140, mono: true }
+            { key: 'model', label: 'System', width: 140, mono: true },
+            { key: 'cpu', label: 'CPU', width: 72, num: true, render: (r) => r.cpu == null ? '—' : (Math.round(r.cpu) + '%') },
+            { key: 'ram', label: 'RAM', width: 72, num: true, render: (r) => r.ram == null ? '—' : (Math.round(r.ram) + '%') },
+            { key: 'storage', label: 'Disk', width: 72, num: true, render: (r) => r.storage == null ? '—' : (Math.round(r.storage) + '%') },
+            { key: 'uptime', label: 'Uptime', width: 110, render: (r) => r.uptime == null ? '—' : fmtUptime(r.uptime) },
+            { key: 'detail', label: 'Notes', width: 180 }
           ]
         });
       });

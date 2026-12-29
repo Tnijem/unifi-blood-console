@@ -40,31 +40,31 @@
       </div>
       <span class="micro-tag">Read-Only</span>
       <span class="micro-tag demo-tag" id="demo-tag" hidden>Demo data</span>
-      <button type="button" class="runtime-pill" id="runtime-pill" aria-label="Inspect Blood server runtime telemetry">
+      <button type="button" class="runtime-pill" id="runtime-pill" title="Inspect server runtime telemetry">
         <span class="dot" aria-hidden="true"></span>
-        <span id="runtime-pill-text">BLOOD v0.0.25</span>
+        <span id="runtime-pill-text">NODE …</span>
       </button>
     </div>
 
     <div class="topbar-center">
       <div class="seg-group" id="view-switch" role="tablist" aria-label="Console views">
-        <button type="button" class="seg-btn active" role="tab" id="tab-devices" data-view="devices" aria-selected="true" aria-controls="view-devices" aria-pressed="true">Devices</button>
-        <button type="button" class="seg-btn" role="tab" id="tab-agents" data-view="agents" aria-selected="false" aria-controls="view-agents" aria-pressed="false">Agents</button>
-        <button type="button" class="seg-btn" role="tab" id="tab-activity" data-view="activity" aria-selected="false" aria-controls="view-activity" aria-pressed="false">Activity</button>
+        <button type="button" class="seg-btn active" role="tab" id="tab-devices" data-view="devices" aria-selected="true" aria-controls="view-devices">Devices</button>
+        <button type="button" class="seg-btn" role="tab" id="tab-agents" data-view="agents" aria-selected="false" aria-controls="view-agents">Agents</button>
+        <button type="button" class="seg-btn" role="tab" id="tab-activity" data-view="activity" aria-selected="false" aria-controls="view-activity">Activity</button>
       </div>
       <div class="seg-group" id="scope-switch" role="navigation" aria-label="Console Scope">
         <button type="button" class="seg-btn active" data-scope="all" aria-pressed="true">All</button>
         <button type="button" class="seg-btn" data-scope="sites" aria-pressed="false">Site Manager</button>
         <button type="button" class="seg-btn" data-scope="protect" aria-pressed="false">Home Protect &amp; Access</button>
       </div>
-      <button type="button" class="btn btn-ghost" id="quick-find-btn" aria-label="Quick inspect all devices">
+      <button type="button" class="btn btn-ghost" id="quick-find-btn" title="Quick inspect all devices" aria-label="Search /">
         <span>Search</span>
         <span class="btn-kbd">/</span>
       </button>
     </div>
 
     <div class="topbar-right">
-      <button type="button" class="btn demo-toggle" id="demo-toggle" aria-pressed="false" aria-label="Toggle demo mode with masked telemetry">Demo mode</button>
+      <button type="button" class="btn demo-toggle" id="demo-toggle" aria-pressed="false" title="Mask identifying telemetry for demos">Demo mode</button>
       <a class="cloud-link cloud-link-top" id="site-manager-cloud-link" href="https://unifi.ui.com" target="_blank" rel="noopener noreferrer" title="Open UniFi Site Manager">Open in UniFi <span aria-hidden="true">↗</span><span class="skip-link"> (opens in a new tab)</span></a>
       <span class="live-stamp" id="updated-stamp">
         <span class="pulse-dot" aria-hidden="true"></span>
@@ -132,7 +132,7 @@
             <span class="section-sub" id="topology-summary-sub">WAN and tailnet paths</span>
           </h2>
         </div>
-        <div class="topology-map" id="topology-map" role="img" aria-label="Animated fleet topology map"></div>
+        <div class="topology-map" id="topology-map" role="group" aria-label="Animated fleet topology map"></div>
       </section>
 
       <!-- Tailnet hosts + UniFi gateways -->
@@ -229,7 +229,7 @@
             <button type="button" class="seg-btn" data-status="crit">Offline</button>
           </div>
           <div class="combo-wrap" id="modal-site-combo">
-            <button type="button" class="combo-btn" id="modal-site-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter by site">
+            <button type="button" class="combo-btn" id="modal-site-btn" aria-haspopup="listbox" aria-expanded="false" title="Filter by site">
               <span id="modal-site-label">All Sites</span>
               <span aria-hidden="true">▾</span>
             </button>

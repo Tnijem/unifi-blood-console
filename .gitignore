@@ -14,3 +14,4 @@ server.log
 .hifi-backup/
 data/snapshots/*.json
 !data/snapshots/.gitkeep
+node_modules/

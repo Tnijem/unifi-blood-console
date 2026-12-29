@@ -1,0 +1,84 @@
+[
+  {
+    "skin": "hifi",
+    "view": "devices+modal",
+    "violations": []
+  },
+  {
+    "skin": "hifi",
+    "view": "devices",
+    "violations": [
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "help": "Page should contain a level-one heading",
+        "nodes": 1
+      }
+    ]
+  },
+  {
+    "skin": "hifi",
+    "view": "agents",
+    "violations": [
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "help": "Page should contain a level-one heading",
+        "nodes": 1
+      }
+    ]
+  },
+  {
+    "skin": "hifi",
+    "view": "activity",
+    "violations": [
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "help": "Page should contain a level-one heading",
+        "nodes": 1
+      }
+    ]
+  },
+  {
+    "skin": "unifi",
+    "view": "devices+modal",
+    "violations": []
+  },
+  {
+    "skin": "unifi",
+    "view": "devices",
+    "violations": [
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "help": "Page should contain a level-one heading",
+        "nodes": 1
+      }
+    ]
+  },
+  {
+    "skin": "unifi",
+    "view": "agents",
+    "violations": [
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "help": "Page should contain a level-one heading",
+        "nodes": 1
+      }
+    ]
+  },
+  {
+    "skin": "unifi",
+    "view": "activity",
+    "violations": [
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "help": "Page should contain a level-one heading",
+        "nodes": 1
+      }
+    ]
+  }
+]
