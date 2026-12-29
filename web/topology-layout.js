@@ -6,10 +6,10 @@
   'use strict';
 
   function measureLabel(name, kind) {
-    // Keep labels short so they fit in the arc gaps without crossing inner-ring disks.
-    const short = name.length > 14 ? name.slice(0, 13) + '…' : name;
-    const w = Math.max(40, Math.min(112, short.length * 6.2 + 8));
-    const h = kind && kind !== 'wan' && kind !== 'internet' && kind !== 'tailnet' ? 28 : 16;
+    // Keep labels short so they fit beside disks without crossing neighbors.
+    const short = name.length > 16 ? name.slice(0, 15) + '…' : name;
+    const w = Math.max(44, Math.min(128, short.length * 6.8 + 10));
+    const h = kind && kind !== 'wan' && kind !== 'internet' && kind !== 'tailnet' ? 26 : 16;
     return { text: short, w, h };
   }
 
@@ -132,19 +132,19 @@
   function layoutDesktop(wanHub, tnHub, sites, peers, gateways) {
     const siteCount = Math.max(sites.length, 1);
     const peerCount = Math.max(peers.length, 0);
-    // Fill the panel: grow with node count up through ~40 sites
-    const w = Math.max(1100, Math.min(1500, 900 + siteCount * 12 + peerCount * 8));
-    // Prefer a readable on-screen height; grow only when the fleet is very dense.
-    // CSS max-height on .topology-map scales the SVG down for the Devices page.
+    // Wide canvas so full-width maps keep ~11px labels near 10px+ when scaled.
+    const w = Math.max(1180, Math.min(1600, 960 + siteCount * 14 + peerCount * 10));
+    // Tall enough that each site can keep a beside-node label without a thin arc.
     const labelRows = Math.max(siteCount, peerCount) + 2;
     const h = siteCount > 28
-      ? Math.max(800, Math.min(1400, 64 + labelRows * 32))
-      : Math.max(560, Math.min(760, 40 + labelRows * 28));
+      ? Math.max(880, Math.min(1500, 96 + labelRows * 34))
+      : Math.max(680, Math.min(920, 72 + labelRows * 30));
     const placed = {};
     const boxes = [];
 
-    const wanX = w * 0.30;
-    const tnX = w * 0.70;
+    // Hubs farther apart so each cluster can fill its half of the panel.
+    const wanX = w * 0.42;
+    const tnX = w * 0.72;
     const cy = h * 0.50;
     placed[wanHub.id] = { x: wanX, y: cy, node: wanHub, labelSide: 'top' };
     boxes.push(circleBox(wanX, cy, 16));
@@ -185,46 +185,73 @@
 
   function placeOnArcs(nodes, cx, cy, w, h, side, placed, boxes) {
     if (!nodes.length) return;
-    // Leave room for beside-node labels (~120–148px). Use a tall ellipse so
-    // sites span most of the canvas height — labels can then stay near disks.
-    const maxRx = side === 'left'
-      ? Math.min(cx - 150, w * 0.22)
-      : Math.min(w - cx - 150, w * 0.22);
-    const maxRy = Math.min(h * 0.42, Math.max(160, nodes.length * 14));
-    const rings = nodes.length > 24 ? 4 : nodes.length > 14 ? 3 : nodes.length > 7 ? 2 : 1;
+
+    // Left (sites): multi-column grid filling the half — not a thin crescent in empty space.
+    if (side === 'left') {
+      const cols = nodes.length > 28 ? 4 : nodes.length > 18 ? 3 : nodes.length > 8 ? 2 : 1;
+      const perCol = Math.ceil(nodes.length / cols);
+      const xRight = cx - 48;
+      const xLeft = Math.max(120, xRight - Math.max(220, w * 0.34));
+      const yTop = 56;
+      const yBot = h - 56;
+      nodes.forEach((n, i) => {
+        const col = Math.floor(i / perCol);
+        const row = i % perCol;
+        const colCount = Math.min(perCol, nodes.length - col * perCol);
+        const x = cols === 1
+          ? (xLeft + xRight) / 2
+          : xLeft + (col / (cols - 1)) * (xRight - xLeft);
+        let y = colCount === 1
+          ? cy
+          : yTop + (row / (colCount - 1)) * (yBot - yTop);
+        // Stagger alternate columns slightly so disks don't form a rigid lattice.
+        if (col % 2 === 1) y += Math.min(14, (yBot - yTop) / (colCount * 4));
+        let px = x;
+        let py = y;
+        let tries = 0;
+        while (tries < 14) {
+          const disk = circleBox(px, py, 12);
+          const hit = boxes.some((o) => o.type !== 'label' && boxesOverlap(disk, o, 8));
+          if (!hit) break;
+          py += (tries % 2 === 0 ? 1 : -1) * (10 + tries * 4);
+          tries++;
+        }
+        px = Math.max(72, Math.min(cx - 36, px));
+        py = Math.max(56, Math.min(h - 56, py));
+        placed[n.id] = { x: px, y: py, node: n, labelSide: 'left' };
+        boxes.push(circleBox(px, py, 11));
+      });
+      return;
+    }
+
+    // Right (peers): open arc toward the right edge.
+    const maxRx = Math.max(160, Math.min(w - cx - 120, w * 0.30));
+    const maxRy = Math.min(h * 0.48, Math.max(200, nodes.length * 22));
+    const rings = nodes.length > 14 ? 3 : nodes.length > 7 ? 2 : 1;
     const perRing = Math.ceil(nodes.length / rings);
     nodes.forEach((n, i) => {
       const ring = Math.floor(i / perRing);
       const idx = i % perRing;
       const count = Math.min(perRing, nodes.length - ring * perRing);
-      const rx = maxRx * (0.42 + ring * (0.5 / Math.max(rings, 1)));
-      const ry = maxRy * (0.55 + ring * (0.4 / Math.max(rings, 1)));
+      const ringT = rings <= 1 ? 1 : ring / (rings - 1);
+      const rx = maxRx * (0.42 + ringT * 0.58);
+      const ry = maxRy * (0.58 + ringT * 0.42);
       const t = count === 1 ? 0.5 : idx / (count - 1);
-      let px;
-      let py;
-      // Inset the arc ends so nodes never sit on the hub x (leaves room for beside-node labels).
-      if (side === 'left') {
-        const ang = Math.PI / 2 + 0.18 + t * (Math.PI - 0.36);
-        px = cx + Math.cos(ang) * rx;
-        py = cy + Math.sin(ang) * ry;
-      } else {
-        const ang = -Math.PI / 2 + 0.18 + t * (Math.PI - 0.36);
-        px = cx + Math.cos(ang) * rx;
-        py = cy + Math.sin(ang) * ry;
-      }
-      // Nudge to avoid landing on another node disk
+      const ang = -Math.PI / 2 + 0.28 + t * (Math.PI - 0.56);
+      let px = cx + Math.cos(ang) * rx;
+      let py = cy + Math.sin(ang) * ry;
       let tries = 0;
-      while (tries < 12) {
+      while (tries < 14) {
         const disk = circleBox(px, py, 12);
-        const hit = boxes.some((o) => o.type !== 'label' && boxesOverlap(disk, o, 6));
+        const hit = boxes.some((o) => o.type !== 'label' && boxesOverlap(disk, o, 8));
         if (!hit) break;
-        py += (tries % 2 === 0 ? 1 : -1) * (10 + tries * 4);
-        px += side === 'left' ? -4 : 4;
+        py += (tries % 2 === 0 ? 1 : -1) * (12 + tries * 5);
+        px += 6;
         tries++;
       }
-      px = Math.max(56, Math.min(w - 56, px));
-      py = Math.max(48, Math.min(h - 48, py));
-      placed[n.id] = { x: px, y: py, node: n, labelSide: side === 'left' ? 'left' : 'right' };
+      px = Math.max(cx + 36, Math.min(w - 72, px));
+      py = Math.max(56, Math.min(h - 56, py));
+      placed[n.id] = { x: px, y: py, node: n, labelSide: 'right' };
       boxes.push(circleBox(px, py, 11));
     });
   }
@@ -268,300 +295,130 @@
   }
 
   function placeLabels(placed, obstacleBoxes, w, h) {
-    // Place every label beside its node, then iteratively separate real overlaps
-    // while pulling back toward the preferred (node-relative) origin.
-    const gap = 1;
+    // Pack labels into per-side vertical slots so each stays beside its node.
+    // Avoids the thin-arc failure mode where collision resolve slides labels away.
+    const gap = 2;
     const items = Object.keys(placed).map((id) => {
       const p = placed[id];
       const n = p.node;
       const m = measureLabel(n.name || n.label || id, n.kind);
-      const e = { id, p, m, side: p.labelSide || 'right' };
-      const prefer = preferredLabelOrigin(e, w, h);
-      const box = {
-        x: prefer.x,
-        y: prefer.y,
-        w: m.w,
-        h: m.h,
-        id: id,
-        type: 'label',
-        text: m.text
-      };
-      return { e: e, box: box, preferX: prefer.x, preferY: prefer.y };
+      return { id: id, p: p, m: m, side: p.labelSide || 'right' };
     });
 
-    function hitsDisk(it) {
+    function hitsForeignDisk(box, p) {
       for (let i = 0; i < obstacleBoxes.length; i++) {
         const o = obstacleBoxes[i];
         if (o.type === 'label') continue;
-        if (isOwnDisk(o, it.e.p)) continue;
-        // Generous pad — SVG text / scaled disks need slack beyond the layout box
-        if (boxesOverlap(it.box, o, 8)) return true;
+        if (isOwnDisk(o, p)) continue;
+        if (boxesOverlap(box, o, 6)) return true;
       }
       return false;
     }
 
-    function clearDisks(it) {
-      let guard = 0;
-      while (guard < 36 && hitsDisk(it)) {
-        // Prefer a small vertical slip first so labels stay beside their node.
-        const dy = (guard % 2 === 0 ? 1 : -1) * (6 + Math.floor(guard / 2) * 4);
-        const tryY = Math.max(2, Math.min(h - it.box.h - 2, it.preferY + dy));
-        const prevY = it.box.y;
-        const prevX = it.box.x;
-        it.box.y = tryY;
-        if (!hitsDisk(it)) { guard++; continue; }
-        it.box.y = prevY;
-        if (it.e.side === 'left') it.box.x = Math.max(2, it.box.x - 4);
-        else if (it.e.side === 'right') it.box.x = Math.min(w - it.box.w - 2, it.box.x + 4);
-        else if (it.e.side === 'top') it.box.y = Math.max(2, it.box.y - 5);
-        else it.box.y = Math.min(h - it.box.h - 2, it.box.y + 5);
-        if (hitsDisk(it) && guard > 12) {
-          // Last resort outward slide — still keep preferX as the node-relative origin.
-          it.box.x = prevX;
-          if (it.e.side === 'left') it.box.x = Math.max(2, it.preferX - (guard - 12) * 5);
-          else if (it.e.side === 'right') it.box.x = Math.min(w - it.box.w - 2, it.preferX + (guard - 12) * 5);
-        }
-        guard++;
-      }
-    }
+    function packSide(sideItems, side) {
+      if (!sideItems.length) return [];
+      // Start at each node's preferred y, then separate overlaps with minimal drift.
+      const boxes = sideItems.map((e) => {
+        const x = side === 'left'
+          ? Math.max(4, e.p.x - e.m.w - 12)
+          : Math.min(w - e.m.w - 4, e.p.x + 12);
+        const y = Math.max(4, Math.min(h - e.m.h - 4, e.p.y - e.m.h / 2));
+        return {
+          e: e,
+          box: { x: x, y: y, w: e.m.w, h: e.m.h, id: e.id, type: 'label', text: e.m.text },
+          idealY: y
+        };
+      });
+      boxes.sort((a, b) => a.idealY - b.idealY || a.e.p.y - b.e.p.y);
 
-    // Clear node disks — do NOT overwrite preferX (must stay node-relative for pull-back).
-    items.forEach((it) => clearDisks(it));
-
-    // Separate overlapping label pairs; bias motion toward free vertical space.
-    for (let iter = 0; iter < 100; iter++) {
-      let moved = false;
-      for (let i = 0; i < items.length; i++) {
-        for (let j = i + 1; j < items.length; j++) {
-          const a = items[i];
-          const b = items[j];
-          if (!boxesOverlap(a.box, b.box, gap)) continue;
-          // Push apart vertically (labels stay on their side of the node in x)
-          if (a.box.y <= b.box.y) {
-            const mid = (a.box.y + a.box.h + b.box.y) / 2;
-            a.box.y = Math.max(2, mid - a.box.h - gap / 2);
-            b.box.y = Math.min(h - b.box.h - 2, mid + gap / 2);
-          } else {
-            const mid = (b.box.y + b.box.h + a.box.y) / 2;
-            b.box.y = Math.max(2, mid - b.box.h - gap / 2);
-            a.box.y = Math.min(h - a.box.h - 2, mid + gap / 2);
-          }
-          // If still overlapping (identical y band + x), nudge the one farther from its node outward
-          if (boxesOverlap(a.box, b.box, gap)) {
-            const da = Math.abs(a.box.y + a.box.h / 2 - a.e.p.y);
-            const db = Math.abs(b.box.y + b.box.h / 2 - b.e.p.y);
-            const loser = da >= db ? a : b;
-            if (loser.e.side === 'left') loser.box.x = Math.max(2, loser.box.x - 8);
-            else if (loser.e.side === 'right') loser.box.x = Math.min(w - loser.box.w - 2, loser.box.x + 8);
-            else loser.box.y = Math.min(h - loser.box.h - 2, loser.box.y + loser.box.h + gap);
+      for (let iter = 0; iter < 80; iter++) {
+        let moved = false;
+        boxes.sort((a, b) => a.box.y - b.box.y);
+        for (let i = 0; i < boxes.length - 1; i++) {
+          const a = boxes[i];
+          const b = boxes[i + 1];
+          const need = a.box.y + a.box.h + gap;
+          if (b.box.y >= need) continue;
+          const overlap = need - b.box.y;
+          // Split the push so both stay nearer their nodes
+          const pushA = Math.min(overlap / 2, Math.max(0, a.box.y - 4));
+          a.box.y -= pushA;
+          b.box.y = a.box.y + a.box.h + gap;
+          if (b.box.y + b.box.h > h - 4) {
+            b.box.y = h - 4 - b.box.h;
+            a.box.y = Math.max(4, b.box.y - gap - a.box.h);
           }
           moved = true;
         }
-      }
-      if (!moved) break;
-    }
-
-    // Pull each label toward its preferred y/x without reintroducing overlaps or disk hits
-    for (let pass = 0; pass < 40; pass++) {
-      let moved = false;
-      items.forEach((it) => {
-        const others = items.filter((o) => o !== it).map((o) => o.box);
-        const tryY = it.box.y < it.preferY
-          ? Math.min(it.preferY, it.box.y + 3)
-          : Math.max(it.preferY, it.box.y - 3);
-        if (tryY !== it.box.y) {
+        // Pull each box toward its idealY when free
+        for (let i = 0; i < boxes.length; i++) {
+          const it = boxes[i];
           const prev = it.box.y;
-          it.box.y = Math.max(2, Math.min(h - it.box.h - 2, tryY));
-          if (hitsDisk(it) || others.some((o) => boxesOverlap(it.box, o, gap))) it.box.y = prev;
+          const step = it.box.y < it.idealY ? Math.min(4, it.idealY - it.box.y) : -Math.min(4, it.box.y - it.idealY);
+          if (!step) continue;
+          it.box.y = Math.max(4, Math.min(h - it.box.h - 4, it.box.y + step));
+          const hitPrev = i > 0 && it.box.y < boxes[i - 1].box.y + boxes[i - 1].box.h + gap;
+          const hitNext = i < boxes.length - 1 && it.box.y + it.box.h + gap > boxes[i + 1].box.y;
+          if (hitPrev || hitNext) it.box.y = prev;
           else if (it.box.y !== prev) moved = true;
         }
-        const tryX = it.box.x < it.preferX
-          ? Math.min(it.preferX, it.box.x + 2)
-          : Math.max(it.preferX, it.box.x - 2);
-        if (tryX !== it.box.x) {
-          const prev = it.box.x;
-          it.box.x = Math.max(2, Math.min(w - it.box.w - 2, tryX));
-          if (hitsDisk(it) || others.some((o) => boxesOverlap(it.box, o, gap))) it.box.x = prev;
-          else if (it.box.x !== prev) moved = true;
+        if (!moved) break;
+      }
+
+      boxes.forEach((it) => {
+        // Keep x beside the node (max 34px gap)
+        if (side === 'left') {
+          const eg = it.e.p.x - (it.box.x + it.box.w);
+          if (eg > 34 || eg < 6) it.box.x = Math.max(2, it.e.p.x - 12 - it.box.w);
+        } else {
+          const eg = it.box.x - it.e.p.x;
+          if (eg > 34 || eg < 6) it.box.x = Math.min(w - it.box.w - 2, it.e.p.x + 12);
         }
+        let guard = 0;
+        while (guard < 16 && hitsForeignDisk(it.box, it.e.p)) {
+          if (side === 'left') it.box.x = Math.max(2, it.box.x - 3);
+          else it.box.x = Math.min(w - it.box.w - 2, it.box.x + 3);
+          const eg = side === 'left' ? (it.e.p.x - (it.box.x + it.box.w)) : (it.box.x - it.e.p.x);
+          if (eg > 34) {
+            it.box.w = Math.max(36, it.box.w - 8);
+            it.box.x = side === 'left' ? Math.max(2, it.e.p.x - 12 - it.box.w) : Math.min(w - it.box.w - 2, it.e.p.x + 12);
+            if (it.box.text && it.box.text.length > 7) {
+              it.box.text = it.box.text.replace(/…$/, '').slice(0, Math.max(5, it.box.text.length - 2)) + '…';
+            }
+          }
+          guard++;
+        }
+        it.e.p.labelBox = it.box;
       });
-      if (!moved) break;
+      return boxes.map((it) => it.box);
     }
 
-    // Final hard guarantee — resolve one overlapping pair at a time until clear.
-    let safety = 0;
-    while (safety < 600) {
-      let pair = null;
-      for (let i = 0; i < items.length && !pair; i++) {
-        for (let j = i + 1; j < items.length; j++) {
-          if (boxesOverlap(items[i].box, items[j].box, gap)) {
-            pair = items[i].box.y <= items[j].box.y ? [items[i], items[j]] : [items[j], items[i]];
-            break;
-          }
-        }
-      }
-      if (!pair) break;
-      const upper = pair[0];
-      const lower = pair[1];
-      const below = upper.box.y + upper.box.h + gap;
-      if (below + lower.box.h <= h - 2) {
-        lower.box.y = below;
-      } else {
-        // No vertical room: slide the label farther from the hub on its side.
-        if (lower.e.side === 'left') lower.box.x = Math.max(2, lower.box.x - 10);
-        else if (lower.e.side === 'right') lower.box.x = Math.min(w - lower.box.w - 2, lower.box.x + 10);
-        else lower.box.x = Math.max(2, Math.min(w - lower.box.w - 2, lower.box.x + (safety % 2 === 0 ? 10 : -10)));
-        // If still glued at the edge, shorten the box so x-ranges can separate.
-        if (boxesOverlap(upper.box, lower.box, gap) && (lower.box.x <= 2.5 || lower.box.x + lower.box.w >= w - 2.5)) {
-          lower.box.w = Math.max(36, lower.box.w - 10);
-          if (lower.e.side === 'left') lower.box.x = Math.max(2, lower.e.p.x - lower.box.w - 12);
-          else if (lower.e.side === 'right') lower.box.x = Math.min(w - lower.box.w - 2, lower.e.p.x + 12);
-        }
-        // Last ditch: park just above the upper label if they still collide
-        if (boxesOverlap(upper.box, lower.box, gap)) {
-          lower.box.y = Math.max(2, upper.box.y - lower.box.h - gap);
-        }
-      }
-      safety++;
-    }
+    const left = items.filter((e) => e.side === 'left');
+    const right = items.filter((e) => e.side === 'right');
+    const other = items.filter((e) => e.side !== 'left' && e.side !== 'right');
+    const boxes = [].concat(packSide(left, 'left') || [], packSide(right, 'right') || []);
 
-    // Disk clearance again after label-label resolution may have slid boxes back onto disks
-    items.forEach((it) => clearDisks(it));
-    // One more label-label pass in case disk clearance caused overlaps
-    safety = 0;
-    while (safety < 400) {
-      let pair = null;
-      for (let i = 0; i < items.length && !pair; i++) {
-        for (let j = i + 1; j < items.length; j++) {
-          if (boxesOverlap(items[i].box, items[j].box, gap)) {
-            pair = items[i].box.y <= items[j].box.y ? [items[i], items[j]] : [items[j], items[i]];
-            break;
-          }
-        }
+    other.forEach((e) => {
+      const prefer = preferredLabelOrigin(e, w, h);
+      let box = {
+        x: prefer.x,
+        y: prefer.y,
+        w: e.m.w,
+        h: e.m.h,
+        id: e.id,
+        type: 'label',
+        text: e.m.text
+      };
+      let guard = 0;
+      while (guard < 24 && (hitsForeignDisk(box, e.p) || boxes.some((o) => boxesOverlap(box, o, gap)))) {
+        box.y = Math.max(2, Math.min(h - box.h - 2, box.y + (guard % 2 === 0 ? 1 : -1) * (6 + guard)));
+        guard++;
       }
-      if (!pair) break;
-      const upper = pair[0];
-      const lower = pair[1];
-      const below = upper.box.y + upper.box.h + gap;
-      if (below + lower.box.h <= h - 2) {
-        lower.box.y = below;
-      } else if (lower.e.side === 'left') {
-        lower.box.x = Math.max(2, lower.box.x - 10);
-      } else if (lower.e.side === 'right') {
-        lower.box.x = Math.min(w - lower.box.w - 2, lower.box.x + 10);
-      } else {
-        lower.box.x = Math.max(2, Math.min(w - lower.box.w - 2, lower.box.x + (safety % 2 === 0 ? 10 : -10)));
-      }
-      // Stuck at the canvas edge with shared y — shorten until x-ranges separate.
-      if (boxesOverlap(upper.box, lower.box, gap) && (lower.box.x <= 2.5 || lower.box.x + lower.box.w >= w - 2.5)) {
-        lower.box.w = Math.max(32, lower.box.w - 14);
-        if (lower.e.side === 'left') lower.box.x = Math.max(2, lower.e.p.x - lower.box.w - 12);
-        else if (lower.e.side === 'right') lower.box.x = Math.min(w - lower.box.w - 2, lower.e.p.x + 12);
-        if (lower.box.text && lower.box.text.length > 6) {
-          lower.box.text = lower.box.text.slice(0, Math.max(5, lower.box.text.length - 2)) + '…';
-        }
-      }
-      if (hitsDisk(lower)) clearDisks(lower);
-      safety++;
-    }
-
-    // Absolute last resort: separate any remaining pair by x (shrink if needed)
-    safety = 0;
-    while (safety < 200) {
-      let pair = null;
-      for (let i = 0; i < items.length && !pair; i++) {
-        for (let j = i + 1; j < items.length; j++) {
-          if (boxesOverlap(items[i].box, items[j].box, gap)) {
-            pair = [items[i], items[j]];
-            break;
-          }
-        }
-      }
-      if (!pair) break;
-      const a = pair[0];
-      const b = pair[1];
-      const left = a.box.x <= b.box.x ? a : b;
-      const right = left === a ? b : a;
-      right.box.x = left.box.x + left.box.w + gap + 1;
-      if (right.box.x + right.box.w > w - 2) {
-        const overflow = right.box.x + right.box.w - (w - 2);
-        right.box.w = Math.max(32, right.box.w - overflow);
-        right.box.x = Math.min(w - right.box.w - 2, left.box.x + left.box.w + gap + 1);
-        if (boxesOverlap(left.box, right.box, gap)) {
-          left.box.w = Math.max(32, left.box.w - 16);
-          right.box.x = left.box.x + left.box.w + gap + 1;
-          right.box.w = Math.max(32, Math.min(right.box.w, w - 2 - right.box.x));
-        }
-      }
-      safety++;
-    }
-
-    // Final pull toward the node-relative origin when free (fixes detached left column look)
-    for (let pass = 0; pass < 50; pass++) {
-      let moved = false;
-      items.forEach((it) => {
-        const others = items.filter((o) => o !== it).map((o) => o.box);
-        if (it.box.x === it.preferX && it.box.y === it.preferY) return;
-        const stepX = it.box.x < it.preferX ? Math.min(3, it.preferX - it.box.x) : -Math.min(3, it.box.x - it.preferX);
-        const stepY = it.box.y < it.preferY ? Math.min(3, it.preferY - it.box.y) : -Math.min(3, it.box.y - it.preferY);
-        if (stepX) {
-          const prev = it.box.x;
-          it.box.x = Math.max(2, Math.min(w - it.box.w - 2, it.box.x + stepX));
-          if (hitsDisk(it) || others.some((o) => boxesOverlap(it.box, o, gap))) it.box.x = prev;
-          else if (it.box.x !== prev) moved = true;
-        }
-        if (stepY) {
-          const prev = it.box.y;
-          it.box.y = Math.max(2, Math.min(h - it.box.h - 2, it.box.y + stepY));
-          if (hitsDisk(it) || others.some((o) => boxesOverlap(it.box, o, gap))) it.box.y = prev;
-          else if (it.box.y !== prev) moved = true;
-        }
-      });
-      if (!moved) break;
-    }
-
-    // Disk clearance one last time after pull-back, then re-separate any label pairs
-    items.forEach((it) => clearDisks(it));
-    safety = 0;
-    while (safety < 300) {
-      let pair = null;
-      for (let i = 0; i < items.length && !pair; i++) {
-        for (let j = i + 1; j < items.length; j++) {
-          if (boxesOverlap(items[i].box, items[j].box, gap)) {
-            pair = items[i].box.y <= items[j].box.y ? [items[i], items[j]] : [items[j], items[i]];
-            break;
-          }
-        }
-      }
-      if (!pair) break;
-      const upper = pair[0];
-      const lower = pair[1];
-      const below = upper.box.y + upper.box.h + gap;
-      if (below + lower.box.h <= h - 2) {
-        lower.box.y = below;
-      } else {
-        // Prefer vertical park above; else nudge the farther label outward
-        const above = upper.box.y - lower.box.h - gap;
-        if (above >= 2) lower.box.y = above;
-        else if (lower.e.side === 'left') lower.box.x = Math.max(2, lower.box.x - 8);
-        else if (lower.e.side === 'right') lower.box.x = Math.min(w - lower.box.w - 2, lower.box.x + 8);
-      }
-      if (hitsDisk(lower)) {
-        const prev = lower.box.y;
-        clearDisks(lower);
-        // If disk clearance re-collided with upper, push below when possible
-        if (boxesOverlap(upper.box, lower.box, gap) && below + lower.box.h <= h - 2) {
-          lower.box.y = below;
-          if (hitsDisk(lower)) lower.box.y = prev;
-        }
-      }
-      safety++;
-    }
-
-    return items.map((it) => {
-      it.e.p.labelBox = it.box;
-      return it.box;
+      e.p.labelBox = box;
+      boxes.push(box);
     });
+
+    return boxes;
   }
 
   function labelBoxesIntersect(boxes) {

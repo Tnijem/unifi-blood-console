@@ -2,12 +2,12 @@
   "skin": "hifi",
   "width": 850,
   "heights": {
-    "devices": 4437,
+    "devices": 4415,
     "devices_overflowX": false,
-    "agents": 1266,
+    "agents": 1259,
     "agents_overflowX": false,
-    "activity": 999,
+    "activity": 993,
     "activity_overflowX": false
   },
-  "capturedAt": "2026-12-29T04:48:02.350Z"
+  "capturedAt": "2026-12-29T05:06:36.572Z"
 }

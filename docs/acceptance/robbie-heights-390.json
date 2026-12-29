@@ -2,12 +2,12 @@
   "skin": "robbie",
   "width": 390,
   "heights": {
-    "devices": 6016,
+    "devices": 6077,
     "devices_overflowX": false,
-    "agents": 1602,
+    "agents": 1590,
     "agents_overflowX": false,
-    "activity": 999,
+    "activity": 987,
     "activity_overflowX": false
   },
-  "capturedAt": "2026-12-29T04:49:21.562Z"
+  "capturedAt": "2026-12-29T05:07:56.354Z"
 }

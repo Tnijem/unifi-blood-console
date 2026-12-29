@@ -69,11 +69,23 @@ describe('topology layout', () => {
       if (side === 'left') edgeGap = p.x - (lb.x + lb.w);
       else if (side === 'right') edgeGap = lb.x - p.x;
       else edgeGap = dist - 20;
-      if (edgeGap > 90 || dist > lb.w * 0.55 + 120) {
-        far.push({ id, dist: Math.round(dist), edgeGap: Math.round(edgeGap), side });
+      const yDrift = Math.abs(cy - p.y);
+      if (edgeGap > 90 || dist > lb.w * 0.55 + 120 || yDrift > 56) {
+        far.push({ id, dist: Math.round(dist), edgeGap: Math.round(edgeGap), yDrift: Math.round(yDrift), side });
       }
     });
     assert.equal(far.length, 0, 'labels far from nodes: ' + JSON.stringify(far.slice(0, 6)));
+  });
+
+  it('spreads site nodes across panel width (not a thin crescent)', () => {
+    const layout = topo.layoutTopology(siteNodes(22), { mobile: false });
+    const sites = Object.values(layout.placed).filter((p) => p.node && p.node.kind === 'site');
+    const xs = sites.map((p) => p.x);
+    const ys = sites.map((p) => p.y);
+    const xSpan = Math.max(...xs) - Math.min(...xs);
+    const ySpan = Math.max(...ys) - Math.min(...ys);
+    assert.ok(xSpan > layout.width * 0.18, 'xSpan ' + Math.round(xSpan) + ' of w=' + layout.width);
+    assert.ok(ySpan > layout.height * 0.55, 'ySpan ' + Math.round(ySpan) + ' of h=' + layout.height);
   });
 
   it('label boxes do not intersect at 40 sites', () => {

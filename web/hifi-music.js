@@ -198,9 +198,19 @@
     if (!parts.length) {
       el.hidden = true;
       el.innerHTML = '';
+      el.removeAttribute('title');
       return;
     }
     el.innerHTML = parts.join('<span class="hifi-credit-sep" aria-hidden="true"> · </span>');
+    // Plain-text title so truncated credit stays reachable on hover / a11y.
+    const plain = [
+      credit.title,
+      credit.artist ? ('by ' + credit.artist) : '',
+      credit.licenseName || credit.license_note || '',
+      credit.changeNote || credit.change_note || ''
+    ].filter(Boolean).join(' · ');
+    if (plain) el.setAttribute('title', plain);
+    else el.removeAttribute('title');
     el.hidden = false;
   }
 
@@ -226,7 +236,7 @@
     }
     if (status) {
       if (!state.available) status.textContent = '';
-      else if (state.playing && state.introActive) status.textContent = 'Needle drop…';
+      else if (state.playing && state.introActive) status.textContent = 'Cue';
       else if (state.playing) status.textContent = 'Playing';
       else if (state.prefs.wantPlay) status.textContent = 'Ready';
       else status.textContent = 'Stopped';

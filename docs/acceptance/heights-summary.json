@@ -2,106 +2,106 @@
   "allHeights": {
     "hifi": {
       "390": {
-        "devices": 6082,
+        "devices": 6115,
         "devices_overflowX": false,
-        "agents": 1679,
+        "agents": 1639,
         "agents_overflowX": false,
-        "activity": 1076,
+        "activity": 1036,
         "activity_overflowX": false
       },
       "850": {
-        "devices": 4437,
+        "devices": 4415,
         "devices_overflowX": false,
-        "agents": 1266,
+        "agents": 1259,
         "agents_overflowX": false,
-        "activity": 999,
+        "activity": 993,
         "activity_overflowX": false
       },
       "1024": {
-        "devices": 3568,
+        "devices": 3644,
         "devices_overflowX": false,
-        "agents": 1228,
+        "agents": 1221,
         "agents_overflowX": false,
-        "activity": 961,
+        "activity": 955,
         "activity_overflowX": false
       },
       "1440": {
-        "devices": 2572,
+        "devices": 2689,
         "devices_overflowX": false,
-        "agents": 937,
+        "agents": 955,
         "agents_overflowX": false,
-        "activity": 937,
+        "activity": 955,
         "activity_overflowX": false
       }
     },
     "unifi": {
       "390": {
-        "devices": 5939,
+        "devices": 6000,
         "devices_overflowX": false,
-        "agents": 1544,
+        "agents": 1532,
         "agents_overflowX": false,
-        "activity": 941,
+        "activity": 929,
         "activity_overflowX": false
       },
       "850": {
-        "devices": 4401,
+        "devices": 4382,
         "devices_overflowX": false,
-        "agents": 1238,
+        "agents": 1234,
         "agents_overflowX": false,
-        "activity": 971,
+        "activity": 967,
         "activity_overflowX": false
       },
       "1024": {
-        "devices": 3532,
+        "devices": 3611,
         "devices_overflowX": false,
-        "agents": 1200,
+        "agents": 1196,
         "agents_overflowX": false,
-        "activity": 933,
+        "activity": 929,
         "activity_overflowX": false
       },
       "1440": {
-        "devices": 2564,
+        "devices": 2660,
         "devices_overflowX": false,
-        "agents": 933,
+        "agents": 929,
         "agents_overflowX": false,
-        "activity": 933,
+        "activity": 929,
         "activity_overflowX": false
       }
     },
     "robbie": {
       "390": {
-        "devices": 6016,
+        "devices": 6077,
         "devices_overflowX": false,
-        "agents": 1602,
+        "agents": 1590,
         "agents_overflowX": false,
-        "activity": 999,
+        "activity": 987,
         "activity_overflowX": false
       },
       "850": {
-        "devices": 4206,
+        "devices": 4187,
         "devices_overflowX": false,
-        "agents": 1251,
+        "agents": 1247,
         "agents_overflowX": false,
-        "activity": 984,
+        "activity": 980,
         "activity_overflowX": false
       },
       "1024": {
-        "devices": 3908,
+        "devices": 3711,
         "devices_overflowX": false,
-        "agents": 1211,
+        "agents": 1207,
         "agents_overflowX": false,
-        "activity": 944,
+        "activity": 940,
         "activity_overflowX": false
       },
       "1440": {
-        "devices": 2918,
+        "devices": 2751,
         "devices_overflowX": false,
-        "agents": 944,
+        "agents": 940,
         "agents_overflowX": false,
-        "activity": 944,
+        "activity": 940,
         "activity_overflowX": false
       }
     }
   },
-  "capturedAt": "2026-12-29T04:49:32.512Z"
+  "capturedAt": "2026-12-29T05:08:08.368Z"
 }
