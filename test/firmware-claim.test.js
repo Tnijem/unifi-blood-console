@@ -1,8 +1,7 @@
 'use strict';
 
 /**
- * Regression: exclusive send claim — no double-send, no send after stop.
- * All UniFi calls are mocked; live enable is only for the mock worker path.
+ * In-process claim/intent regressions against the SQLite store.
  */
 const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
@@ -23,13 +22,7 @@ describe('firmware exclusive send claim', () => {
   let fw;
   let store;
   let sendCount;
-  let sendGate;
   let legacyDevices;
-
-  function releaseGate() {
-    if (sendGate && sendGate.resolve) sendGate.resolve();
-    sendGate = null;
-  }
 
   before(() => {
     dir = tmpDir();
@@ -42,6 +35,7 @@ describe('firmware exclusive send claim', () => {
       NOC_FIRMWARE_API_KEY: 'test-key-not-real',
       UNIFI_API_KEY: 'test-key-not-real',
     });
+    cfg.firmwareDir = path.join(dir, 'firmware');
     store = createStore(cfg);
     sendCount = 0;
     legacyDevices = [];
@@ -49,13 +43,11 @@ describe('firmware exclusive send claim', () => {
       normalizeMac: unifiFw.normalizeMac,
       versionsMatch: unifiFw.versionsMatch,
       fetchLegacyDevices: async () => {
-        // Slow recheck so overlapping processJob / stop can interleave.
-        await new Promise((r) => setTimeout(r, 40));
+        await new Promise((r) => setTimeout(r, 20));
         return { ok: true, items: legacyDevices };
       },
       sendUpgradeCommand: async () => {
         sendCount += 1;
-        if (sendGate && sendGate.promise) await sendGate.promise;
         return { ok: true, accepted: true, failed: false, unknown: false };
       },
     };
@@ -68,14 +60,13 @@ describe('firmware exclusive send claim', () => {
   });
 
   after(() => {
-    releaseGate();
     if (fw) fw.stopWorkers();
+    try { store.close(); } catch (_) {}
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
   });
 
   beforeEach(() => {
     sendCount = 0;
-    releaseGate();
     legacyDevices = [{
       mac: 'aa:bb:cc:dd:ee:01',
       name: 'AP-1',
@@ -130,20 +121,8 @@ describe('firmware exclusive send claim', () => {
   it('stop during pre-send recheck prevents the upgrade request', async () => {
     saveQueuedJob('job-stop-1');
     const running = fw._processJob('job-stop-1');
-    await new Promise((r) => setTimeout(r, 10));
-    const job = store.loadJob('job-stop-1');
-    assert.ok(job);
-    // Simulate handlePostStop while recheck is in flight.
-    (job.items || []).forEach((it) => {
-      if (it.status === 'queued' || it.status === 'preparing') {
-        it.status = 'skipped';
-        it.reason = 'Stopped by user';
-        delete it.claimToken;
-      }
-    });
-    job.status = 'stopped';
-    job.updatedAt = new Date().toISOString();
-    store.saveJob(job);
+    await new Promise((r) => setTimeout(r, 5));
+    store.stopJob('job-stop-1', 'Stopped by user');
     await running;
     assert.equal(sendCount, 0);
     const after = store.loadJob('job-stop-1');
@@ -171,15 +150,7 @@ describe('firmware exclusive send claim', () => {
     const claimed = store.claimItemForSend('job-restart-1', 'dev-1', 'tok');
     assert.equal(claimed.ok, true);
     store.confirmSendIntent('job-restart-1', 'dev-1', 'tok');
-    // Simulate worker restart path
-    const job = store.loadJob('job-restart-1');
-    (job.items || []).forEach((it) => {
-      if (it.status === 'sending') {
-        it.status = 'unknown';
-        it.reason = 'Interrupted while sending — check UniFi; do not resend automatically';
-      }
-    });
-    store.saveJob(job);
+    store.recoverOrphanedState();
     sendCount = 0;
     await fw._processJob('job-restart-1');
     assert.equal(sendCount, 0);

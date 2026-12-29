@@ -22,27 +22,26 @@ describe('firmware store', () => {
     const job = {
       id: 'job-abc123',
       status: 'running',
+      hostId: 'host-1',
       siteId: 'default',
-      deviceIds: ['dev-1'],
-      startedBy: { key: 'google:a@b.com', provider: 'google', user: 'a', email: 'a@b.com' },
-      summary: { total: 1 },
-      events: [{ type: 'queued', message: 'Queued', at: new Date().toISOString() }],
+      items: [{ id: 'dev-1', mac: 'aa:bb:cc:dd:ee:01', status: 'queued', name: 'AP' }],
+      summary: { total: 1, succeeded: 0, failed: 0, unknown: 0, skipped: 0 },
       createdAt: new Date().toISOString(),
     };
     a.saveJob(job);
     a.upsertWake({
       jobId: job.id,
-      kind: 'device',
-      deviceId: 'dev-1',
-      siteId: 'default',
+      kind: 'execute',
       dueAt: new Date(Date.now() - 1000).toISOString(),
     });
+    a.close();
     const b = createStore(cfg);
     const recovered = b.loadJob(job.id);
     assert.ok(recovered);
     assert.equal(recovered.status, 'running');
     assert.equal(b.dueWakeRecords().length, 1);
-    assert.ok((recovered.events || []).some((e) => e.type === 'queued'));
+    assert.equal(recovered.items[0].id, 'dev-1');
+    b.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -52,7 +51,9 @@ describe('firmware store', () => {
     store.saveJob({
       id: 'job-1',
       status: 'running',
+      hostId: 'host-a',
       siteId: 'default',
+      items: [],
       createdAt: new Date().toISOString(),
     });
     const first = store.acquireConsoleLock('host-a', 'job-1');

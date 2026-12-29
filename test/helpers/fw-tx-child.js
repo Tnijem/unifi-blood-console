@@ -1,30 +1,25 @@
 'use strict';
 
 /**
- * Child worker for cross-process firmware send-safety tests.
- * Shares dataDir with siblings; UniFi is fully mocked; records every send.
- *
- * Env:
- *   FW_TEST_DATA_DIR, FW_TEST_JOB_ID
- *   FW_TEST_BARRIERS=1
- *   FW_TEST_MODE=process|recover|claim-only|lock-only
- *   FW_TEST_SEND_DELAY_MS (optional pause inside sendUpgradeCommand)
+ * Child process for transactional firmware send-safety tests.
+ * Pause hooks come from a barrier dir path via FW_TEST_BARRIER_DIR — the store
+ * only receives hooks when this test helper constructs it (not from production).
  */
 const fs = require('fs');
 const path = require('path');
 const { loadConfig } = require('../../collector/config');
 const { createStore } = require('../../server/firmware-store');
 const { createFirmwareUpdates } = require('../../server/firmware-updates');
+const { makeHooks } = require('./fw-tx-barrier');
 const unifiFw = require('../../collector/sources/unifi-firmware');
 
 const dataDir = process.env.FW_TEST_DATA_DIR;
 const jobId = process.env.FW_TEST_JOB_ID;
 const mode = process.env.FW_TEST_MODE || 'process';
+const barrierDir = process.env.FW_TEST_BARRIER_DIR || '';
 const sendDelay = Number(process.env.FW_TEST_SEND_DELAY_MS || 0);
-const barriers = process.env.FW_TEST_BARRIERS === '1';
 
 if (!dataDir) {
-  console.error('FW_TEST_DATA_DIR required');
   process.exit(2);
 }
 
@@ -44,29 +39,19 @@ const cfg = loadConfig({
   NOC_FIRMWARE_API_KEY: 'test-key-not-real',
   UNIFI_API_KEY: 'test-key-not-real',
 });
-cfg.firmwareTestBarriers = barriers;
 cfg.firmwareDir = path.join(dataDir, 'firmware');
 
-const store = createStore(cfg);
+const hooks = barrierDir ? makeHooks(barrierDir) : null;
+const store = createStore(cfg, { hooks: hooks });
 
 const legacyDevices = [
   {
-    mac: 'aa:bb:cc:dd:ee:01',
-    name: 'AP-1',
-    state: 1,
-    upgradable: true,
-    upgrade_to_firmware: '6.7.54',
-    version: '6.6.77',
-    upgrading: false,
+    mac: 'aa:bb:cc:dd:ee:01', name: 'AP-1', state: 1, upgradable: true,
+    upgrade_to_firmware: '6.7.54', version: '6.6.77', upgrading: false,
   },
   {
-    mac: 'aa:bb:cc:dd:ee:02',
-    name: 'SW-1',
-    state: 1,
-    upgradable: true,
-    upgrade_to_firmware: '7.0.1',
-    version: '6.9.0',
-    upgrading: false,
+    mac: 'aa:bb:cc:dd:ee:02', name: 'SW-1', state: 1, upgradable: true,
+    upgrade_to_firmware: '7.0.1', version: '6.9.0', upgrading: false,
   },
 ];
 
@@ -74,8 +59,7 @@ const unifiFirmware = {
   normalizeMac: unifiFw.normalizeMac,
   versionsMatch: unifiFw.versionsMatch,
   fetchLegacyDevices: async () => {
-    // Slow enough that stop/sibling can interleave during recheck.
-    await new Promise((r) => setTimeout(r, 40));
+    await new Promise((r) => setTimeout(r, 30));
     return { ok: true, items: legacyDevices };
   },
   sendUpgradeCommand: async (_cfg, params) => {
@@ -89,32 +73,49 @@ const fw = createFirmwareUpdates({
   cfg,
   store,
   unifiFirmware,
+  testHooks: hooks,
   getOverviewPayload: async () => ({}),
 });
 
 async function main() {
   const out = { pid: process.pid, mode: mode, ok: false };
   try {
-    if (mode === 'lock-only') {
-      out.acquired = store.tryAcquireProcessLock();
-      out.lock = store.readProcessLock();
-      // Hold briefly so a sibling can race recovery.
-      await new Promise((r) => setTimeout(r, Number(process.env.FW_TEST_HOLD_MS || 200)));
-      if (out.acquired) store.releaseProcessLock();
-      out.ok = true;
-    } else if (mode === 'recover') {
-      // Take over worker lock and run ensureWorkers recovery via startWorkers.
-      fw.startWorkers();
-      await new Promise((r) => setTimeout(r, 150));
-      fw.stopWorkers();
+    if (mode === 'recover') {
+      // Recover only — do not start the send worker (would auto-send queued items).
+      out.recovered = store.recoverOrphanedState();
       out.job = store.loadJob(jobId);
+      out.locks = store.getLocks();
       out.ok = true;
-    } else if (mode === 'claim-only') {
-      const token = 'child-' + process.pid;
-      out.claim = store.claimItemForSend(jobId, process.env.FW_TEST_ITEM_ID || 'dev-1', token);
+    } else if (mode === 'confirm') {
+      const planId = process.env.FW_TEST_PLAN_ID;
+      const idem = process.env.FW_TEST_IDEM || ('idem-' + process.pid);
+      const plan = store.loadPlan(planId);
+      const chosen = (plan && plan.eligible) || [];
+      const created = store.createConfirmedJob({
+        userKey: 'google:tester',
+        user: { provider: 'google', user: 'tester' },
+        idempotencyKey: idem,
+        requestHash: 'hash-' + planId,
+        planId: planId,
+        hostId: 'host-1',
+        siteId: 'site-1',
+        siteName: 'Lab',
+        internalReference: 'default',
+        items: chosen,
+        maxActiveConsoles: 8,
+      });
+      out.created = {
+        ok: created.ok,
+        status: created.status,
+        error: created.error || null,
+        jobId: created.job && created.job.id,
+        existingJobId: created.existingJobId || null,
+      };
+      out.ok = true;
+    } else if (mode === 'stop') {
+      out.stop = store.stopJob(jobId, 'Stopped by user');
       out.ok = true;
     } else {
-      // Default: process the job once (no background interval ownership required).
       await fw._processJob(jobId);
       out.job = store.loadJob(jobId);
       out.ok = true;
@@ -124,6 +125,7 @@ async function main() {
   }
   fs.writeFileSync(resultLog, JSON.stringify(out, null, 2));
   try { fw.stopWorkers(); } catch (_) {}
+  try { store.close(); } catch (_) {}
   process.exit(out.error ? 1 : 0);
 }
 
