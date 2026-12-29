@@ -221,8 +221,8 @@ To roll forward again, stop Blood by unit or exact PID and start `npm start` as 
 - Query `?demo=1` or cookie `unifi_console_demo=1` masks names, hostnames, IPs, MACs,
   emails, ISP labels, tailnet domains, and reason strings on the JSON response even when
   the process is using live snapshots.
-- `POST /api/lmstudio/speedtest` is disabled for env demo mode and for request demo mode
-  (`?demo=1` / cookie `unifi_console_demo=1`); it never calls the configured LM Studio URL.
+- In request demo mode (`?demo=1` or the cookie), LM Studio speedtest may still run against
+  the configured URL, but the JSON response is masked. Env demo mode keeps speedtest disabled.
 - Snapshot JSON under `data/snapshots/` is git-ignored; do not commit live telemetry.
 
 ## What this deploy does not do

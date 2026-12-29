@@ -214,11 +214,14 @@ describe('demo privacy', () => {
         return;
       }
       if (req.url === '/v1/chat/completions') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          choices: [{ message: { content: 'pong from Morpheus' } }],
-          usage: { completion_tokens: 3 },
-        }));
+        req.on('data', () => {});
+        req.on('end', () => {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            choices: [{ message: { content: 'pong from Morpheus' } }],
+            usage: { completion_tokens: 3 },
+          }));
+        });
         return;
       }
       res.writeHead(404);
@@ -251,6 +254,7 @@ describe('demo privacy', () => {
     }
     const speed = await request(demoPort, 'POST', '/api/lmstudio/speedtest', { 'Content-Type': 'application/json' }, JSON.stringify({ model: 'demo' }));
     assertNoMarkers(speed.body, REAL_MARKERS, 'env demo speedtest');
+    assert.equal(JSON.parse(speed.body).available, false);
   });
 
   it('masks live-shaped snapshot data for ?demo=1 and the demo cookie', async () => {
@@ -272,7 +276,10 @@ describe('demo privacy', () => {
         JSON.stringify({ model: 'Morpheus-local-llama' })
       );
       assert.equal(speed.status, 200);
+      assert.equal(speed.headers['x-demo-mode'], 'true');
       assertNoMarkers(speed.body, LIVE_SECRETS, 'live mask speedtest ' + JSON.stringify(mode));
+      const speedJson = JSON.parse(speed.body);
+      assert.equal(speedJson.available, true, speed.body);
     }
   });
 });

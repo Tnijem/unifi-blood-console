@@ -304,8 +304,7 @@ async function handlePost(state, req, res, url) {
       sendJson(res, 400, { error: 'invalid JSON body' });
       return;
     }
-    const requestMask = requestWantsMask(req, url);
-    if (cfg.demoMode || requestMask) {
+    if (cfg.demoMode) {
       sendJson(res, 200, {
         configured: false,
         available: false,
@@ -313,8 +312,14 @@ async function handlePost(state, req, res, url) {
       }, { 'X-Demo-Mode': 'true' });
       return;
     }
+    const requestMask = requestWantsMask(req, url);
     const result = await runSpeedtest(cfg, body.model);
-    sendJson(res, 200, result);
+    sendJson(
+      res,
+      200,
+      maybeMask(result, requestMask, false),
+      requestMask ? { 'X-Demo-Mode': 'true' } : {}
+    );
     return;
   }
 

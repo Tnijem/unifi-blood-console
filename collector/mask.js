@@ -288,8 +288,16 @@ function createMasker() {
   function maskObject(obj) {
     const out = Array.isArray(obj) ? [] : {};
     for (const [k, v] of Object.entries(obj)) {
-      if (k === 'id' && typeof v === 'string' && (v.includes('/') || /^lmstudio/i.test(v))) {
+      if (k === 'id' && typeof v === 'string' && (obj.object === 'model' || obj.ownedBy || obj.owned_by || v.includes('/') || /^lmstudio/i.test(v))) {
         out[k] = maskModel(v);
+        continue;
+      }
+      if ((k === 'hostId' || k === 'siteId' || k === 'consoleId') && typeof v === 'string' && v) {
+        out[k] = maskHost(v);
+        continue;
+      }
+      if (k === 'id' && typeof v === 'string' && (obj.reportedState || obj.ipAddress || obj.type === 'console')) {
+        out[k] = maskHost(v);
         continue;
       }
       out[k] = maskValue(k, v);
