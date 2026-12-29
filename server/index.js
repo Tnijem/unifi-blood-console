@@ -180,12 +180,28 @@ async function refreshPayload(state, force) {
 
 function hifiMusicManifest(cfg) {
   const files = cfg.hifiMusic || {};
-  const available = !!(files.track);
+  const playlist = Array.isArray(files.tracks) ? files.tracks : [];
+  const playlistMode = playlist.length > 0;
+  const available = playlistMode || !!files.track;
+  const tracks = playlistMode
+    ? playlist.map((t) => ({
+        slug: t.slug,
+        // Audio only via same-origin /hifi-music/… — never expose filesystem paths or download attrs.
+        url: '/hifi-music/track/' + encodeURIComponent(t.slug),
+        credit: t.credit || null,
+      }))
+    : [];
   return {
     available,
-    track: available ? '/hifi-music/track' : null,
+    mode: playlistMode ? 'playlist' : 'single',
+    track: available
+      ? (playlistMode ? tracks[0].url : '/hifi-music/track')
+      : null,
+    tracks,
     intro: files.intro ? '/hifi-music/intro' : null,
     crackle: files.crackle ? '/hifi-music/crackle' : null,
+    // Credit + timing from hifi-track.json only — never hard-code a title/artist here.
+    credit: playlistMode ? (tracks[0] && tracks[0].credit) || null : files.credit || null,
   };
 }
 
@@ -505,9 +521,15 @@ function createServer(options) {
       }
 
       if (url.pathname.startsWith('/hifi-music/')) {
-        const stem = url.pathname.slice('/hifi-music/'.length).replace(/\/+$/, '');
-        // Only bare stems — reject nested paths / traversal.
-        if (!stem || stem.includes('/') || stem.includes('\\') || stem.includes('..')) {
+        const stem = decodeURIComponent(url.pathname.slice('/hifi-music/'.length).replace(/\/+$/, ''));
+        // Bare stems (track|intro|crackle) or track/<listed-slug> only — no traversal.
+        if (
+          !stem ||
+          stem.includes('\\') ||
+          stem.includes('..') ||
+          stem.includes('\0') ||
+          stem.split('/').filter(Boolean).length > 2
+        ) {
           sendJson(res, 400, { error: 'invalid path' }, {}, headOnly);
           return;
         }

@@ -74,5 +74,65 @@ describe('mask.js', () => {
     assert.equal(blob.includes('REALHOSTID999'), false);
     assert.equal(blob.includes('Morpheus-local-llama-real'), false);
     assert.match(masked.nested.cloudUrl, /^https:\/\/unifi\.ui\.com\/?$/);
+    assert.match(masked.ispInfo.name, /Fiber|Broadband|Cable|Telecom|ISP|Uplink/i);
+    assert.match(masked.isp, /Fiber|Broadband|Cable|Telecom|ISP|Uplink/i);
+  });
+
+  it('keeps topology hub labels fixed and aligns site: ids with masked siteId', () => {
+    const masked = maskPayload({
+      sites: {
+        data: [{
+          siteId: 'demosite1',
+          hostId: 'host-abc',
+          meta: { desc: 'Acme HQ', name: 'default' },
+          statistics: { ispInfo: { name: 'Comcast Business Real' } },
+        }],
+      },
+      topology: {
+        nodes: [
+          { id: 'wan-hub', label: 'Internet', kind: 'wan' },
+          { id: 'tailnet-hub', label: 'Tailnet', kind: 'tailnet' },
+          { id: 'site:demosite1', label: 'Acme HQ', kind: 'site' },
+          { id: 'peer:core-box', label: 'core-box', kind: 'tailnet' },
+        ],
+        links: [
+          { from: 'site:demosite1', to: 'wan-hub', kind: 'wan' },
+          { from: 'tailnet-hub', to: 'peer:core-box', kind: 'tailnet' },
+        ],
+      },
+      agents: {
+        items: [{
+          id: 'agent-collect',
+          name: 'Snapshot Collector',
+          status: 'idle',
+          lastRunAt: '2026-01-01T00:00:00Z',
+          nextRunAt: '2026-01-01T01:00:00Z',
+          history: [],
+        }],
+      },
+      tailnet: {
+        devices: [{
+          id: 'core-box',
+          name: 'core-box',
+          hostname: 'core-box',
+          connectionType: 'direct',
+          online: true,
+        }],
+      },
+    });
+    const wan = masked.topology.nodes.find((n) => n.id === 'wan-hub');
+    const tn = masked.topology.nodes.find((n) => n.id === 'tailnet-hub');
+    assert.equal(wan.label, 'Internet');
+    assert.equal(tn.label, 'Tailnet');
+    const siteId = masked.sites.data[0].siteId;
+    const siteNode = masked.topology.nodes.find((n) => n.kind === 'site');
+    assert.equal(siteNode.id, 'site:' + siteId);
+    assert.equal(masked.topology.links[0].from, siteNode.id);
+    assert.equal(masked.sites.data[0].statistics.ispInfo.name.includes('Clinic'), false);
+    assert.equal(masked.sites.data[0].statistics.ispInfo.name.includes('Bistro'), false);
+    assert.match(masked.agents.items[0].name, /Collector|Writer|Runner|Watch|Export|Shipper|Rollup|Relay|Sync|Renewer|Probe|Diff|Pinger|Guard|Scout/i);
+    assert.equal(masked.agents.items[0].name.includes('Clinic'), false);
+    assert.equal(masked.agents.items[0].name.includes('Loft'), false);
+    assert.match(masked.tailnet.devices[0].name, /^[a-z]+-\d+/i);
   });
 });

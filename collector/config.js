@@ -24,6 +24,8 @@ const DEFAULT_LOGOUT_URL = 'https://auth.nijemtech.com/logout';
 
 const HIFI_MUSIC_NAMES = ['hifi-track', 'hifi-intro', 'hifi-crackle'];
 const HIFI_MUSIC_EXTS = ['.m4a', '.mp3', '.aac', '.ogg', '.wav'];
+/** Safe playlist slug: letters/digits plus . _ - ; no dots-only, no separators. */
+const HIFI_TRACK_SLUG_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 
 /**
  * Resolve HIFI_MUSIC_PATH to an absolute directory (or null).
@@ -42,41 +44,256 @@ function resolveHifiMusicDir(raw) {
   return resolved;
 }
 
-/**
- * Locate hifi-track / hifi-intro / hifi-crackle inside dir (.m4a preferred, then .mp3…).
- * Returns { dir, track, intro, crackle } with absolute file paths (optional keys null).
- */
-function resolveHifiMusicFiles(dir) {
-  if (!dir) return { dir: null, track: null, intro: null, crackle: null };
-  function find(stem) {
-    for (const ext of HIFI_MUSIC_EXTS) {
-      const candidate = path.join(dir, stem + ext);
-      try {
-        if (fs.statSync(candidate).isFile()) return candidate;
-      } catch {
-        /* continue */
-      }
+function findHifiStemInDir(dir, stem) {
+  if (!dir) return null;
+  for (const ext of HIFI_MUSIC_EXTS) {
+    const candidate = path.join(dir, stem + ext);
+    try {
+      if (fs.statSync(candidate).isFile()) return candidate;
+    } catch {
+      /* continue */
     }
+  }
+  return null;
+}
+
+function isSafeHifiTrackSlug(slug) {
+  const s = String(slug == null ? '' : slug);
+  if (!HIFI_TRACK_SLUG_RE.test(s)) return false;
+  if (s === '.' || s === '..') return false;
+  if (s.includes('/') || s.includes('\\') || s.includes('\0')) return false;
+  return true;
+}
+
+/**
+ * Optional HIFI_MUSIC_PATH/hifi-playlist.json → { "order": ["bounceback", ...] }.
+ * Only returns slugs that pass the allow-list; unknown entries are ignored.
+ */
+function resolveHifiPlaylistOrder(dir) {
+  if (!dir) return null;
+  const file = path.join(dir, 'hifi-playlist.json');
+  let raw;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch {
     return null;
   }
+  let j;
+  try {
+    j = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!j || typeof j !== 'object' || !Array.isArray(j.order)) return null;
+  const order = [];
+  const seen = new Set();
+  j.order.forEach((item) => {
+    const slug = String(item == null ? '' : item).trim();
+    if (!isSafeHifiTrackSlug(slug) || seen.has(slug)) return;
+    seen.add(slug);
+    order.push(slug);
+  });
+  return order.length ? order : null;
+}
+
+/**
+ * Discover tracks/<slug>/ entries under the music dir.
+ * Only slugs that appear as direct child directories (listed, then validated) are accepted —
+ * never trust a client-supplied path segment without this allow-list.
+ * Skips folders with missing/unreadable audio (and never uses preview.mp3).
+ * Order: hifi-playlist.json when present, else alphabetical by slug.
+ */
+function resolveHifiPlaylistTracks(dir) {
+  if (!dir) return [];
+  const tracksRoot = path.join(dir, 'tracks');
+  let entries;
+  try {
+    if (!fs.statSync(tracksRoot).isDirectory()) return [];
+    entries = fs.readdirSync(tracksRoot, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const bySlug = new Map();
+  entries.forEach((ent) => {
+    if (!ent.isDirectory()) return;
+    const slug = ent.name;
+    if (!isSafeHifiTrackSlug(slug)) return;
+    // Resolve through the listed name only — reject if realpath escapes tracksRoot.
+    const trackDir = path.resolve(tracksRoot, slug);
+    if (trackDir !== tracksRoot && !trackDir.startsWith(tracksRoot + path.sep)) return;
+    let st;
+    try {
+      st = fs.statSync(trackDir);
+    } catch {
+      return;
+    }
+    if (!st.isDirectory()) return;
+    // Only hifi-track.* — preview.mp3 must never be discovered or served.
+    const file = findHifiStemInDir(trackDir, 'hifi-track');
+    if (!file) return; // missing / broken audio — omit from rotation
+    const resolvedFile = path.resolve(file);
+    if (!resolvedFile.startsWith(trackDir + path.sep)) return;
+    const base = path.basename(resolvedFile).toLowerCase();
+    if (base.startsWith('preview.')) return;
+    bySlug.set(slug, {
+      slug,
+      file: resolvedFile,
+      credit: resolveHifiTrackCredit(trackDir),
+    });
+  });
+  if (!bySlug.size) return [];
+  const preferred = resolveHifiPlaylistOrder(dir);
+  const out = [];
+  const used = new Set();
+  if (preferred) {
+    preferred.forEach((slug) => {
+      const hit = bySlug.get(slug);
+      if (!hit) return;
+      out.push(hit);
+      used.add(slug);
+    });
+  }
+  const rest = [...bySlug.keys()].filter((s) => !used.has(s)).sort();
+  rest.forEach((slug) => out.push(bySlug.get(slug)));
+  return out;
+}
+
+/**
+ * Locate hifi-track / hifi-intro / hifi-crackle inside dir (.m4a preferred, then .mp3…).
+ * When tracks/<slug>/ exists with playable audio, returns a playlist in `tracks`.
+ * Intro + crackle always come from the music root (shared across the rotation).
+ */
+function resolveHifiMusicFiles(dir) {
+  if (!dir) {
+    return { dir: null, track: null, intro: null, crackle: null, credit: null, tracks: [] };
+  }
+  const playlist = resolveHifiPlaylistTracks(dir);
+  const intro = findHifiStemInDir(dir, 'hifi-intro');
+  const crackle = findHifiStemInDir(dir, 'hifi-crackle');
+  if (playlist.length) {
+    return {
+      dir,
+      track: playlist[0].file,
+      intro,
+      crackle,
+      credit: playlist[0].credit,
+      tracks: playlist,
+    };
+  }
+  const track = findHifiStemInDir(dir, 'hifi-track');
   return {
     dir,
-    track: find('hifi-track'),
-    intro: find('hifi-intro'),
-    crackle: find('hifi-crackle'),
+    track,
+    intro,
+    crackle,
+    credit: resolveHifiTrackCredit(dir),
+    tracks: [],
   };
 }
 
 /**
- * Map a public stem (track|intro|crackle) to an absolute file under the music dir.
- * Rejects anything other than the three known stems (no path traversal).
+ * Read optional hifi-track.json beside the audio files.
+ * Credit + playlist timing only — no hard-coded titles. https links when present.
+ * Ops format fields: title, artist, source, license_note, change_note,
+ * duration_seconds, recommended_next_track_crossfade_start_seconds,
+ * recommended_next_track_crossfade_seconds.
+ */
+function resolveHifiTrackCredit(dir) {
+  if (!dir) return null;
+  const file = path.join(dir, 'hifi-track.json');
+  let raw;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+  let j;
+  try {
+    j = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!j || typeof j !== 'object') return null;
+  function httpsOnly(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return null;
+    try {
+      const u = new URL(s);
+      if (u.protocol !== 'https:') return null;
+      return u.toString();
+    } catch {
+      return null;
+    }
+  }
+  function text(v, max) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return null;
+    return s.slice(0, max || 200);
+  }
+  function positiveNumber(v) {
+    const n = typeof v === 'number' ? v : parseFloat(String(v == null ? '' : v).trim());
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return n;
+  }
+  const sourceRaw = j.sourceUrl || j.source_url || j.source || j.url;
+  const sourceUrl = httpsOnly(sourceRaw);
+  const sourceText = sourceUrl ? null : text(sourceRaw, 160);
+  const credit = {
+    title: text(j.title, 120),
+    artist: text(j.artist, 120),
+    sourceUrl,
+    source: sourceText,
+    licenseName: text(j.licenseName || j.license_note || j.license || j.license_name, 120),
+    licenseUrl: httpsOnly(j.licenseUrl || j.license_url),
+    changeNote: text(j.changeNote || j.change_note || j.changes, 240),
+    durationSeconds: positiveNumber(j.duration_seconds != null ? j.duration_seconds : j.durationSeconds),
+    crossfadeStartSeconds: positiveNumber(
+      j.recommended_next_track_crossfade_start_seconds != null
+        ? j.recommended_next_track_crossfade_start_seconds
+        : j.crossfadeStartSeconds
+    ),
+    crossfadeSeconds: positiveNumber(
+      j.recommended_next_track_crossfade_seconds != null
+        ? j.recommended_next_track_crossfade_seconds
+        : j.crossfadeSeconds
+    ),
+  };
+  if (
+    !credit.title && !credit.artist && !credit.licenseName && !credit.licenseUrl &&
+    !credit.changeNote && !credit.sourceUrl && !credit.source &&
+    credit.durationSeconds == null && credit.crossfadeStartSeconds == null
+  ) {
+    return null;
+  }
+  return credit;
+}
+
+/**
+ * Map a public stem to an absolute file under the music dir.
+ * Allowed: track | intro | crackle | track/<listed-slug>
+ * Rejects path traversal and any slug not discovered by resolveHifiPlaylistTracks.
  */
 function resolveHifiMusicAsset(files, stem) {
   if (!files || !files.dir) return null;
-  const key = String(stem || '').trim().toLowerCase();
-  if (key === 'track' || key === 'hifi-track') return files.track;
-  if (key === 'intro' || key === 'hifi-intro') return files.intro;
-  if (key === 'crackle' || key === 'hifi-crackle') return files.crackle;
+  const raw = String(stem || '').trim();
+  if (!raw || raw.includes('..') || raw.includes('\\') || raw.includes('\0')) return null;
+  const parts = raw.split('/').filter(Boolean);
+  if (parts.length === 1) {
+    const key = parts[0].toLowerCase();
+    // Never serve preview.* (may sit beside hifi-track in track folders).
+    if (key === 'preview' || key.startsWith('preview.')) return null;
+    if (key === 'track' || key === 'hifi-track') return files.track;
+    if (key === 'intro' || key === 'hifi-intro') return files.intro;
+    if (key === 'crackle' || key === 'hifi-crackle') return files.crackle;
+    return null;
+  }
+  if (parts.length === 2 && parts[0].toLowerCase() === 'track') {
+    const slug = parts[1];
+    if (!isSafeHifiTrackSlug(slug)) return null;
+    const list = Array.isArray(files.tracks) ? files.tracks : [];
+    const hit = list.find((t) => t.slug === slug);
+    return hit && hit.file ? hit.file : null;
+  }
   return null;
 }
 
@@ -148,6 +365,11 @@ module.exports = {
   resolveHifiMusicDir,
   resolveHifiMusicFiles,
   resolveHifiMusicAsset,
+  resolveHifiTrackCredit,
+  resolveHifiPlaylistTracks,
+  resolveHifiPlaylistOrder,
+  isSafeHifiTrackSlug,
   HIFI_MUSIC_NAMES,
   HIFI_MUSIC_EXTS,
+  HIFI_TRACK_SLUG_RE,
 };

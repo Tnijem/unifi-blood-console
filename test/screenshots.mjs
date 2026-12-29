@@ -1,7 +1,8 @@
 /**
  * Capture acceptance screenshots for all three skins at 1440 / 1024 / 850 / 390,
- * plus open modals at 390x664. Writes under docs/acceptance/.
- * Also records page scroll heights into docs/acceptance/heights.json.
+ * viewport (not only full-page) shots for Robbie tabs, open modals at 390x664,
+ * and HiFi music transport (playing + muted) when HIFI_MUSIC_PATH is set.
+ * Writes under docs/acceptance/.
  */
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -39,8 +40,11 @@ async function main() {
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
 
+  const allHeights = {};
+
   try {
     for (const skin of ['hifi', 'unifi', 'robbie']) {
+      allHeights[skin] = {};
       for (const width of WIDTHS) {
         const height = width === 390 ? 844 : 900;
         const page = await browser.newPage({
@@ -51,23 +55,39 @@ async function main() {
         await page.waitForSelector('#gauge-grid', { timeout: 30000 });
         await settle(page, 1200);
 
+        // Expand mobile topology for readable devices shots
+        if (width <= 390) {
+          const toggle = page.locator('#topology-summary-toggle');
+          if (await toggle.isVisible().catch(() => false)) {
+            if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+            await settle(page, 300);
+          }
+        }
+
         const heights = {};
         for (const view of VIEWS) {
           await page.click(view.click);
-          await page.waitForSelector(view.wait, { timeout: 15000 }).catch(() => {});
+          await page.waitForSelector(view.wait, { state: 'attached', timeout: 15000 }).catch(() => {});
           await settle(page, 900);
           heights[view.name] = await page.evaluate(() => document.documentElement.scrollHeight);
           const overflowX = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
           heights[view.name + '_overflowX'] = overflowX;
           await shot(page, `${skin}-${view.name}-${width}`);
+
+          // Viewport (not full-page) shots for Robbie at 1440 and 390
+          if (skin === 'robbie' && (width === 1440 || width === 390)) {
+            const vh = width === 390 ? 844 : 900;
+            await page.setViewportSize({ width, height: vh });
+            await settle(page, 200);
+            await shot(page, `${skin}-${view.name}-viewport-${width}x${vh}`, { fullPage: false });
+          }
         }
+        allHeights[skin][width] = heights;
         fs.writeFileSync(
           path.join(OUT, `${skin}-heights-${width}.json`),
           JSON.stringify({ skin, width, heights, capturedAt: new Date().toISOString() }, null, 2)
         );
 
-        // Empty / unavailable-ish: Agents table empty filter via search if present —
-        // capture Protect scope (existing page) as "scope" state.
         await page.click('#tab-devices');
         await settle(page, 400);
         const protectBtn = await page.$('#scope-switch [data-scope="protect"]');
@@ -98,7 +118,6 @@ async function main() {
         console.warn('no gauge click target for modal shot', skin);
       }
 
-      // Device card modal if available
       await modalPage.keyboard.press('Escape');
       await settle(modalPage, 300);
       const card = await modalPage.$('.device-card');
@@ -110,6 +129,51 @@ async function main() {
       }
       await modalPage.close();
     }
+
+    // HiFi music transport shots when the running server has HIFI_MUSIC_PATH configured
+    const musicPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await musicPage.goto(`${BASE}/?skin=hifi&demo=1`, { waitUntil: 'networkidle', timeout: 60000 });
+    await settle(musicPage, 1000);
+    const transport = musicPage.locator('#hifi-transport');
+    const visible = await transport.isVisible().catch(() => false);
+    if (visible) {
+      const play = musicPage.locator('#hifi-music-play');
+      await play.click();
+      await settle(musicPage, 900);
+      await shot(musicPage, 'hifi-music-playing-1440', { fullPage: false });
+      const next = musicPage.locator('#hifi-music-next');
+      if (await next.isVisible().catch(() => false)) {
+        const before = await musicPage.locator('#hifi-music-credit').innerText().catch(() => '');
+        await next.click();
+        await settle(musicPage, 700);
+        const after = await musicPage.locator('#hifi-music-credit').innerText().catch(() => '');
+        if (before && after && before === after) {
+          console.warn('hifi next clicked but credit text unchanged');
+        }
+        await shot(musicPage, 'hifi-music-next-1440', { fullPage: false });
+      }
+      const mute = musicPage.locator('#hifi-music-mute');
+      await mute.click();
+      await settle(musicPage, 400);
+      await shot(musicPage, 'hifi-music-muted-1440', { fullPage: false });
+
+      await musicPage.setViewportSize({ width: 390, height: 664 });
+      await settle(musicPage, 400);
+      // ensure playing for mobile playing shot
+      if ((await play.getAttribute('aria-pressed')) !== 'true') await play.click();
+      if ((await mute.getAttribute('aria-pressed')) === 'true') await mute.click();
+      await settle(musicPage, 500);
+      await shot(musicPage, 'hifi-music-playing-390x664', { fullPage: false });
+      await mute.click();
+      await settle(musicPage, 300);
+      await shot(musicPage, 'hifi-music-muted-390x664', { fullPage: false });
+    } else {
+      console.warn('hifi transport hidden — set HIFI_MUSIC_PATH on the screenshot server for music shots');
+    }
+    await musicPage.close();
+
+    fs.writeFileSync(path.join(OUT, 'heights-summary.json'), JSON.stringify({ allHeights, capturedAt: new Date().toISOString() }, null, 2));
+    console.log('heights summary:', JSON.stringify(allHeights, null, 2));
   } finally {
     await browser.close();
   }

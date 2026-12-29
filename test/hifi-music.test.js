@@ -12,6 +12,7 @@ const {
   resolveHifiMusicDir,
   resolveHifiMusicFiles,
   resolveHifiMusicAsset,
+  resolveHifiPlaylistTracks,
 } = require('../collector/config');
 const { startServer } = require('../server/index');
 const hifiMusic = require('../web/hifi-music.js');
@@ -114,6 +115,14 @@ describe('hifi music HTTP serve', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hifi-music-srv-'));
     writeToneWav(path.join(dir, 'hifi-track.wav'), 0.5);
     writeToneWav(path.join(dir, 'hifi-intro.wav'), 0.3);
+    fs.writeFileSync(path.join(dir, 'hifi-track.json'), JSON.stringify({
+      title: 'Fixture Title',
+      artist: 'Fixture Artist',
+      sourceUrl: 'https://example.com/source',
+      licenseName: 'CC BY 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+      changeNote: 'Trimmed for ambient loop.',
+    }));
     port = await freePort();
     server = await startServer({
       env: {
@@ -138,6 +147,13 @@ describe('hifi music HTTP serve', () => {
     assert.equal(json.track, '/hifi-music/track');
     assert.equal(json.intro, '/hifi-music/intro');
     assert.equal(json.crackle, null);
+    assert.ok(json.credit);
+    assert.equal(json.credit.title, 'Fixture Title');
+    assert.equal(json.credit.artist, 'Fixture Artist');
+    assert.equal(json.credit.licenseName, 'CC BY 4.0');
+    assert.equal(json.credit.licenseUrl, 'https://creativecommons.org/licenses/by/4.0/');
+    assert.equal(json.credit.changeNote, 'Trimmed for ambient loop.');
+    assert.equal(json.credit.sourceUrl, 'https://example.com/source');
 
     const full = await request(port, 'GET', '/hifi-music/track');
     assert.equal(full.status, 200);
@@ -161,7 +177,9 @@ describe('hifi music HTTP serve', () => {
 });
 
 describe('hifi music player config + intro policy', () => {
-  it('keeps crossfade and resume window in CONFIG', () => {
+  it('keeps needle-drop timing and resume window in CONFIG', () => {
+    assert.equal(hifiMusic.CONFIG.needleDropAtSec, 2.4);
+    assert.equal(hifiMusic.CONFIG.trackFadeInSec, 1.2);
     assert.ok(hifiMusic.CONFIG.introCrossfadeSec > 0);
     assert.equal(hifiMusic.CONFIG.resumeWindowMs, 30000);
   });
@@ -224,5 +242,174 @@ describe('missing HIFI_MUSIC_PATH', () => {
     } finally {
       await new Promise((r) => server.close(r));
     }
+  });
+});
+
+/**
+ * Build the ops playlist layout Tommy uses:
+ *   tracks/bounceback|my-everything|higher + hifi-playlist.json order
+ *   each with hifi-track.wav, hifi-track.json (timing fields), and preview.mp3 (must be ignored)
+ *   plus a broken folder with JSON but no audio.
+ */
+function buildOpsPlaylistDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hifi-playlist-'));
+  const specs = [
+    { slug: 'bounceback', title: 'Bounceback', start: 138.945, dur: 140.945 },
+    { slug: 'my-everything', title: 'My Everything', start: 132.785, dur: 134.785 },
+    { slug: 'higher', title: 'Higher', start: 128.326, dur: 130.326 },
+  ];
+  // Short generated tones for HTTP/decode tests (not real music; never committed).
+  specs.forEach((s) => {
+    const td = path.join(dir, 'tracks', s.slug);
+    fs.mkdirSync(td, { recursive: true });
+    writeToneWav(path.join(td, 'hifi-track.wav'), 0.8);
+    fs.writeFileSync(path.join(td, 'preview.mp3'), Buffer.from('MUST-NOT-SERVE'));
+    fs.writeFileSync(path.join(td, 'hifi-track.json'), JSON.stringify({
+      title: s.title,
+      artist: 'HoliznaCC0',
+      source: 'https://freemusicarchive.org/' + s.slug,
+      license_note: 'CC0',
+      change_note: 'Shortened for console ambient loop.',
+      duration_seconds: s.dur,
+      recommended_next_track_crossfade_start_seconds: s.start,
+      recommended_next_track_crossfade_seconds: 2.0,
+    }, null, 2));
+  });
+  // Broken / missing audio — must be omitted from rotation
+  const broken = path.join(dir, 'tracks', 'broken-missing');
+  fs.mkdirSync(broken, { recursive: true });
+  fs.writeFileSync(path.join(broken, 'hifi-track.json'), JSON.stringify({
+    title: 'Broken',
+    artist: 'Nobody',
+    license_note: 'CC0',
+  }));
+  writeToneWav(path.join(dir, 'hifi-intro.wav'), 0.4);
+  writeToneWav(path.join(dir, 'hifi-crackle.wav'), 0.3);
+  fs.writeFileSync(path.join(dir, 'hifi-playlist.json'), JSON.stringify({
+    order: ['bounceback', 'my-everything', 'higher'],
+  }));
+  return dir;
+}
+
+describe('hifi playlist rotation (tracks/ + hifi-playlist.json)', () => {
+  it('orders bounceback → my-everything → higher and skips broken + preview', () => {
+    const dir = buildOpsPlaylistDir();
+    try {
+      const files = resolveHifiMusicFiles(dir);
+      assert.equal(files.tracks.length, 3);
+      assert.deepEqual(files.tracks.map((t) => t.slug), ['bounceback', 'my-everything', 'higher']);
+      assert.equal(files.tracks[0].credit.title, 'Bounceback');
+      assert.equal(files.tracks[0].credit.licenseName, 'CC0');
+      assert.equal(files.tracks[0].credit.crossfadeStartSeconds, 138.945);
+      assert.equal(files.tracks[0].credit.crossfadeSeconds, 2);
+      assert.equal(files.tracks[1].credit.crossfadeStartSeconds, 132.785);
+      assert.equal(files.tracks[2].credit.crossfadeStartSeconds, 128.326);
+      assert.ok(files.intro);
+      assert.ok(files.crackle);
+      // preview must never resolve
+      assert.equal(resolveHifiMusicAsset(files, 'preview'), null);
+      assert.equal(resolveHifiMusicAsset(files, 'track/bounceback/preview'), null);
+      assert.ok(resolveHifiMusicAsset(files, 'track/bounceback'));
+      assert.equal(resolveHifiMusicAsset(files, 'track/broken-missing'), null);
+      assert.equal(resolveHifiMusicAsset(files, 'track/../bounceback'), null);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('falls back to alphabetical order without hifi-playlist.json', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hifi-alpha-'));
+    try {
+      ['zeta', 'alpha', 'mid'].forEach((slug) => {
+        const td = path.join(dir, 'tracks', slug);
+        fs.mkdirSync(td, { recursive: true });
+        writeToneWav(path.join(td, 'hifi-track.wav'), 0.2);
+        fs.writeFileSync(path.join(td, 'hifi-track.json'), JSON.stringify({ title: slug, license_note: 'CC0' }));
+      });
+      const tracks = resolveHifiPlaylistTracks(dir);
+      assert.deepEqual(tracks.map((t) => t.slug), ['alpha', 'mid', 'zeta']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serves playlist manifest and track/<slug>; rejects preview', async () => {
+    const dir = buildOpsPlaylistDir();
+    const port = await freePort();
+    const server = await startServer({
+      env: {
+        UNIFI_DEMO_MODE: '1',
+        UNIFI_PORT: String(port),
+        UNIFI_WEB_DIR: './web',
+        HIFI_MUSIC_PATH: dir,
+      },
+    });
+    try {
+      const man = await request(port, 'GET', '/api/hifi-music');
+      assert.equal(man.status, 200);
+      const json = JSON.parse(man.body.toString('utf8'));
+      assert.equal(json.available, true);
+      assert.equal(json.mode, 'playlist');
+      assert.equal(json.tracks.length, 3);
+      assert.deepEqual(json.tracks.map((t) => t.slug), ['bounceback', 'my-everything', 'higher']);
+      assert.equal(json.tracks[0].url, '/hifi-music/track/bounceback');
+      assert.equal(json.credit.title, 'Bounceback');
+      assert.equal(json.tracks[0].credit.changeNote, 'Shortened for console ambient loop.');
+      assert.ok(!JSON.stringify(json).includes('preview'));
+
+      const audio = await request(port, 'GET', '/hifi-music/track/bounceback');
+      assert.equal(audio.status, 200);
+      assert.match(audio.headers['content-type'], /audio\/wav/);
+
+      const prev = await request(port, 'GET', '/hifi-music/preview');
+      assert.ok(prev.status === 400 || prev.status === 404);
+      const nestedPrev = await request(port, 'GET', '/hifi-music/track/bounceback/preview');
+      assert.ok(nestedPrev.status === 400 || nestedPrev.status === 404);
+      const trav = await request(port, 'GET', '/hifi-music/track/..%2Fbounceback');
+      assert.ok(trav.status === 400 || trav.status === 404);
+    } finally {
+      await new Promise((r) => server.close(r));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('crossfadePlan uses recommended start/seconds, else 2s before end', () => {
+    const plan = hifiMusic._crossfadePlan({
+      durationSeconds: 140.945,
+      crossfadeStartSeconds: 138.945,
+      crossfadeSeconds: 2,
+    }, 140.945);
+    assert.equal(plan.startAt, 138.945);
+    assert.equal(plan.xfSec, 2);
+    const fallback = hifiMusic._crossfadePlan({ durationSeconds: 10 }, 10);
+    assert.ok(Math.abs(fallback.startAt - 8) < 0.01);
+    assert.equal(fallback.xfSec, 2);
+  });
+
+  it('nextTrack advances playlist index and exposes next control seam', () => {
+    assert.equal(typeof hifiMusic.nextTrack, 'function');
+    assert.equal(hifiMusic.CONFIG.trackCrossfadeSec, 2);
+    const st = hifiMusic._state;
+    st.playlist = [
+      { slug: 'bounceback', url: '/hifi-music/track/bounceback', credit: { title: 'Bounceback' } },
+      { slug: 'my-everything', url: '/hifi-music/track/my-everything', credit: { title: 'My Everything' } },
+      { slug: 'higher', url: '/hifi-music/track/higher', credit: { title: 'Higher' } },
+    ];
+    st.trackIndex = 0;
+    st.playing = false;
+    st.urls = { available: true, mode: 'playlist', credit: st.playlist[0].credit };
+    // Synchronous index bump when not playing
+    return hifiMusic.nextTrack().then(() => {
+      assert.equal(st.trackIndex, 1);
+      assert.equal(st.playlist[st.trackIndex].slug, 'my-everything');
+      return hifiMusic.nextTrack();
+    }).then(() => {
+      assert.equal(st.playlist[st.trackIndex].slug, 'higher');
+      return hifiMusic.nextTrack();
+    }).then(() => {
+      assert.equal(st.playlist[st.trackIndex].slug, 'bounceback');
+      st.playlist = [];
+      st.trackIndex = 0;
+    });
   });
 });

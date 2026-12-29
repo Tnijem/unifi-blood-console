@@ -136,27 +136,28 @@
   --robbie-mint:         #5EEAD4;
   --robbie-lavender:     #C4B5FD;
   --robbie-teal:         #5EEAD4;
-  --robbie-glass:        rgba(28, 16, 40, 0.62);
-  --robbie-glass-strong: rgba(22, 12, 34, 0.78);
-  --robbie-glass-border: rgba(255, 236, 250, 0.16);
-  --robbie-glass-fallback: #241433;
+  /* Opaque enough that white/lavender ink clears WCAG AA over amber dusk bands */
+  --robbie-glass:        rgba(28, 16, 40, 0.78);
+  --robbie-glass-strong: rgba(22, 12, 34, 0.88);
+  --robbie-glass-border: rgba(255, 236, 250, 0.22);
+  --robbie-glass-fallback: rgba(36, 20, 51, 0.94);
 
-  --bg-canvas:           #2A1540;
+  --bg-canvas:           transparent;
   --bg-topbar:           transparent;
   --bg-surface:          var(--robbie-glass);
   --bg-elevated:         var(--robbie-glass-strong);
-  --bg-inset:            rgba(14, 8, 24, 0.55);
-  --bg-backdrop:         rgba(20, 10, 32, 0.55);
+  --bg-inset:            rgba(14, 8, 24, 0.72);
+  --bg-backdrop:         rgba(20, 10, 32, 0.62);
 
-  --border-hairline:     rgba(255, 236, 250, 0.10);
-  --border-subtle:       rgba(255, 236, 250, 0.14);
-  --border-strong:       rgba(255, 236, 250, 0.28);
+  --border-hairline:     rgba(255, 236, 250, 0.12);
+  --border-subtle:       rgba(255, 236, 250, 0.18);
+  --border-strong:       rgba(255, 236, 250, 0.32);
   --border-focus:        #F0B45A;
 
-  /* High-contrast ink over the lightest (amber) band of the dusk gradient */
+  /* Near-white ink — AA against smoked glass over the lightest dusk band */
   --text-primary:        #FFFBFE;
-  --text-secondary:      #F3E8FF;
-  --text-muted:          #E9D5FF;
+  --text-secondary:      #F8F0FF;
+  --text-muted:          #F0E7FF;
   --text-inverse:        #1A0B24;
 
   --accent-cyan:         #F0B45A;

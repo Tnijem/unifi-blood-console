@@ -113,12 +113,14 @@
       <div class="hifi-transport" id="hifi-transport" hidden aria-hidden="true" role="group" aria-label="HiFi music transport">
         <span class="hifi-transport-label" id="hifi-music-status">Stopped</span>
         <button type="button" class="hifi-transport-btn" id="hifi-music-play" aria-pressed="false" title="Play HiFi music">Play</button>
+        <button type="button" class="hifi-transport-btn" id="hifi-music-next" hidden title="Next track">Next</button>
         <button type="button" class="hifi-transport-btn" id="hifi-music-mute" aria-pressed="false" title="Mute HiFi music">Mute</button>
         <label class="hifi-transport-vol" for="hifi-music-volume">
           <span class="skip-link">Volume</span>
           <input type="range" id="hifi-music-volume" min="0" max="100" step="1" value="22"
                  aria-valuemin="0" aria-valuemax="100" aria-valuenow="22" aria-label="HiFi music volume" />
         </label>
+        <p class="hifi-music-credit" id="hifi-music-credit" hidden></p>
       </div>
       <div class="robbie-status-chips" id="robbie-status-chips" hidden aria-hidden="true">
         <span class="robbie-chip" id="robbie-chip-demo" hidden><span class="s-dot ok" aria-hidden="true"></span>Demo</span>
@@ -161,6 +163,9 @@
             <span class="section-sub" id="topology-summary-sub">WAN and tailnet paths</span>
           </h2>
         </div>
+        <button type="button" class="topology-summary-toggle" id="topology-summary-toggle" aria-expanded="false" aria-controls="topology-map">
+          Show full topology map
+        </button>
         <div class="topology-map" id="topology-map" role="group" aria-label="Animated fleet topology map"></div>
       </section>
 

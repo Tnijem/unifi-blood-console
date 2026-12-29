@@ -53,6 +53,29 @@ describe('topology layout', () => {
     assert.equal(hit, null, hit ? ('overlap ' + hit.a.id + ' vs ' + hit.b.id) : '');
   });
 
+  it('keeps each label beside its own node (not a detached column)', () => {
+    const layout = topo.layoutTopology(siteNodes(22), { mobile: false });
+    const far = [];
+    Object.keys(layout.placed).forEach((id) => {
+      const p = layout.placed[id];
+      const lb = p.labelBox;
+      if (!lb) return;
+      const cx = lb.x + lb.w / 2;
+      const cy = lb.y + lb.h / 2;
+      const dist = Math.hypot(cx - p.x, cy - p.y);
+      // Beside-node: label right edge (left side) or left edge (right side) near the disk
+      const side = p.labelSide || 'right';
+      let edgeGap;
+      if (side === 'left') edgeGap = p.x - (lb.x + lb.w);
+      else if (side === 'right') edgeGap = lb.x - p.x;
+      else edgeGap = dist - 20;
+      if (edgeGap > 90 || dist > lb.w * 0.55 + 120) {
+        far.push({ id, dist: Math.round(dist), edgeGap: Math.round(edgeGap), side });
+      }
+    });
+    assert.equal(far.length, 0, 'labels far from nodes: ' + JSON.stringify(far.slice(0, 6)));
+  });
+
   it('label boxes do not intersect at 40 sites', () => {
     const layout = topo.layoutTopology(siteNodes(40), { mobile: false });
     const hit = topo.labelBoxesIntersect(layout.boxes);

@@ -1,0 +1,107 @@
+{
+  "allHeights": {
+    "hifi": {
+      "390": {
+        "devices": 6082,
+        "devices_overflowX": false,
+        "agents": 1679,
+        "agents_overflowX": false,
+        "activity": 1076,
+        "activity_overflowX": false
+      },
+      "850": {
+        "devices": 4437,
+        "devices_overflowX": false,
+        "agents": 1266,
+        "agents_overflowX": false,
+        "activity": 999,
+        "activity_overflowX": false
+      },
+      "1024": {
+        "devices": 3568,
+        "devices_overflowX": false,
+        "agents": 1228,
+        "agents_overflowX": false,
+        "activity": 961,
+        "activity_overflowX": false
+      },
+      "1440": {
+        "devices": 2572,
+        "devices_overflowX": false,
+        "agents": 937,
+        "agents_overflowX": false,
+        "activity": 937,
+        "activity_overflowX": false
+      }
+    },
+    "unifi": {
+      "390": {
+        "devices": 5939,
+        "devices_overflowX": false,
+        "agents": 1544,
+        "agents_overflowX": false,
+        "activity": 941,
+        "activity_overflowX": false
+      },
+      "850": {
+        "devices": 4401,
+        "devices_overflowX": false,
+        "agents": 1238,
+        "agents_overflowX": false,
+        "activity": 971,
+        "activity_overflowX": false
+      },
+      "1024": {
+        "devices": 3532,
+        "devices_overflowX": false,
+        "agents": 1200,
+        "agents_overflowX": false,
+        "activity": 933,
+        "activity_overflowX": false
+      },
+      "1440": {
+        "devices": 2564,
+        "devices_overflowX": false,
+        "agents": 933,
+        "agents_overflowX": false,
+        "activity": 933,
+        "activity_overflowX": false
+      }
+    },
+    "robbie": {
+      "390": {
+        "devices": 6016,
+        "devices_overflowX": false,
+        "agents": 1602,
+        "agents_overflowX": false,
+        "activity": 999,
+        "activity_overflowX": false
+      },
+      "850": {
+        "devices": 4206,
+        "devices_overflowX": false,
+        "agents": 1251,
+        "agents_overflowX": false,
+        "activity": 984,
+        "activity_overflowX": false
+      },
+      "1024": {
+        "devices": 3908,
+        "devices_overflowX": false,
+        "agents": 1211,
+        "agents_overflowX": false,
+        "activity": 944,
+        "activity_overflowX": false
+      },
+      "1440": {
+        "devices": 2918,
+        "devices_overflowX": false,
+        "agents": 944,
+        "agents_overflowX": false,
+        "activity": 944,
+        "activity_overflowX": false
+      }
+    }
+  },
+  "capturedAt": "2026-12-29T04:49:32.512Z"
+}

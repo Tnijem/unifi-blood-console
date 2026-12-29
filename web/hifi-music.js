@@ -14,8 +14,14 @@
     fadeInSec: 1.4,
     fadeOutSec: 0.7,
     skinFadeOutSec: 0.55,
-    // Seconds before the intro ends when the track begins fading in.
-    introCrossfadeSec: 1.15,
+    // Needle-drop: start track+crackle this many seconds after intro begins,
+    // then fade them in over trackFadeInSec. Intro is expected ~3.6s.
+    needleDropAtSec: 2.4,
+    trackFadeInSec: 1.2,
+    // Kept for older tests / resume math; needle timing uses the fields above.
+    introCrossfadeSec: 1.2,
+    // Playlist: overlap outgoing/incoming tracks by this many seconds.
+    trackCrossfadeSec: 2,
     // Pause shorter than this is treated as resume (no re-intro).
     resumeWindowMs: 30000,
     crackleGain: 0.045,
@@ -77,9 +83,39 @@
     raf: 0,
     hooks: null,
     cancelledGen: 0,
+    // Playlist rotation (tracks/<slug>/). Empty → single-track mode.
+    playlist: [],
+    trackIndex: 0,
+    trackBufCache: {},
+    crossfadeTimer: 0,
+    startingMusic: false, // true only for the user-started session (needle drop once)
   };
 
-  function $(id) { return document.getElementById(id); }
+  function isPlaylist() {
+    return Array.isArray(state.playlist) && state.playlist.length > 0;
+  }
+
+  function currentEntry() {
+    if (!isPlaylist()) return null;
+    return state.playlist[state.trackIndex] || state.playlist[0] || null;
+  }
+
+  function currentCredit() {
+    const entry = currentEntry();
+    if (entry && entry.credit) return entry.credit;
+    return state.urls && state.urls.credit ? state.urls.credit : null;
+  }
+
+  function trackUrlForIndex(idx) {
+    if (!isPlaylist()) return state.urls && state.urls.track;
+    const entry = state.playlist[idx];
+    return entry && entry.url ? entry.url : null;
+  }
+
+  function $(id) {
+    if (typeof document === 'undefined' || !document || !document.getElementById) return null;
+    return document.getElementById(id);
+  }
 
   function transportEl() { return $('hifi-transport'); }
 
@@ -88,6 +124,84 @@
     if (!el) return;
     el.hidden = !on;
     el.setAttribute('aria-hidden', on ? 'false' : 'true');
+  }
+
+  function escText(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function safeHttpsHref(url) {
+    const s = String(url == null ? '' : url).trim();
+    if (!s) return null;
+    try {
+      const u = new URL(s);
+      if (u.protocol !== 'https:') return null;
+      return u.toString();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function renderCredit(credit) {
+    const el = $('hifi-music-credit');
+    if (!el) return;
+    if (!credit) {
+      el.hidden = true;
+      el.innerHTML = '';
+      return;
+    }
+    const parts = [];
+    const title = credit.title ? escText(credit.title) : '';
+    const artist = credit.artist ? escText(credit.artist) : '';
+    const sourceHref = safeHttpsHref(credit.sourceUrl);
+    const licenseHref = safeHttpsHref(credit.licenseUrl);
+    const licenseName = credit.licenseName ? escText(credit.licenseName) : '';
+    const changeNote = credit.changeNote ? escText(credit.changeNote) : '';
+
+    if (title || artist) {
+      let line = '';
+      if (title && sourceHref) {
+        line += '<a class="hifi-credit-link" href="' + escText(sourceHref) + '" target="_blank" rel="noopener noreferrer">' + title + '</a>';
+      } else if (title) {
+        line += '<span class="hifi-credit-title">' + title + '</span>';
+      }
+      if (title && artist) line += ' <span class="hifi-credit-by">by</span> ';
+      if (artist) {
+        if (sourceHref && !title) {
+          line += '<a class="hifi-credit-link" href="' + escText(sourceHref) + '" target="_blank" rel="noopener noreferrer">' + artist + '</a>';
+        } else {
+          line += '<span class="hifi-credit-artist">' + artist + '</span>';
+        }
+      }
+      parts.push('<span class="hifi-credit-work">' + line + '</span>');
+    }
+    if (credit.source && !sourceHref) {
+      parts.push('<span class="hifi-credit-source">' + escText(credit.source) + '</span>');
+    }
+    if (licenseName || licenseHref) {
+      if (licenseHref) {
+        parts.push(
+          '<a class="hifi-credit-link hifi-credit-license" href="' + escText(licenseHref) +
+            '" target="_blank" rel="noopener noreferrer">' + (licenseName || 'License') + '</a>'
+        );
+      } else if (licenseName) {
+        parts.push('<span class="hifi-credit-license">' + licenseName + '</span>');
+      }
+    }
+    if (changeNote) {
+      parts.push('<span class="hifi-credit-note">' + changeNote + '</span>');
+    }
+    if (!parts.length) {
+      el.hidden = true;
+      el.innerHTML = '';
+      return;
+    }
+    el.innerHTML = parts.join('<span class="hifi-credit-sep" aria-hidden="true"> · </span>');
+    el.hidden = false;
   }
 
   function syncTransportUi() {
@@ -117,6 +231,13 @@
       else if (state.prefs.wantPlay) status.textContent = 'Ready';
       else status.textContent = 'Stopped';
     }
+    const nextBtn = $('hifi-music-next');
+    if (nextBtn) {
+      const showNext = isPlaylist() && state.playlist.length > 1;
+      nextBtn.hidden = !showNext;
+      nextBtn.disabled = !state.available;
+    }
+    renderCredit(currentCredit());
   }
 
   function effectiveGain() {
@@ -147,7 +268,10 @@
     if (state.available && state.urls) return true;
     try {
       const man = await fetchManifest();
-      if (!man || !man.available || !man.track) {
+      const list = man && Array.isArray(man.tracks) ? man.tracks.filter((t) => t && t.url && t.slug) : [];
+      const hasSingle = !!(man && man.available && man.track);
+      const hasPlaylist = list.length > 0;
+      if (!man || !man.available || (!hasSingle && !hasPlaylist)) {
         if (!state.missingLogged) {
           state.missingLogged = true;
           console.info('[hifi-music] No track configured (set HIFI_MUSIC_PATH). Transport hidden.');
@@ -157,6 +281,8 @@
         return false;
       }
       state.urls = man;
+      state.playlist = hasPlaylist ? list : [];
+      state.trackIndex = 0;
       state.available = true;
       setTransportVisible(true);
       syncTransportUi();
@@ -211,17 +337,33 @@
     });
   }
 
+  async function loadTrackBuffer(idx) {
+    const url = trackUrlForIndex(idx);
+    if (!url) return null;
+    const cacheKey = isPlaylist() ? (state.playlist[idx] && state.playlist[idx].slug) || String(idx) : 'single';
+    if (state.trackBufCache[cacheKey]) return state.trackBufCache[cacheKey];
+    const buf = await decodeUrl(url);
+    if (buf) state.trackBufCache[cacheKey] = buf;
+    return buf;
+  }
+
   async function loadBuffers() {
     if (state.loadPromise) return state.loadPromise;
     state.loadPromise = (async () => {
       await ensureContext();
-      if (!state.trackBuf) state.trackBuf = await decodeUrl(state.urls.track);
-      if (!state.trackBuf) throw new Error('track decode failed');
+      const buf = await loadTrackBuffer(state.trackIndex);
+      if (!buf) throw new Error('track decode failed');
+      state.trackBuf = buf;
       if (state.urls.intro && !state.introBuf) {
         try { state.introBuf = await decodeUrl(state.urls.intro); } catch (e) { state.introBuf = null; }
       }
       if (state.urls.crackle && !state.crackleBuf) {
         try { state.crackleBuf = await decodeUrl(state.urls.crackle); } catch (e) { state.crackleBuf = null; }
+      }
+      // Warm the next playlist buffer in the background
+      if (isPlaylist() && state.playlist.length > 1) {
+        const next = (state.trackIndex + 1) % state.playlist.length;
+        loadTrackBuffer(next).catch(() => {});
       }
     })();
     try {
@@ -239,15 +381,30 @@
     try { src.disconnect(); } catch (e) {}
   }
 
-  function cancelScheduled() {
+  function clearCrossfadeTimer() {
+    if (state.crossfadeTimer) {
+      clearTimeout(state.crossfadeTimer);
+      state.crossfadeTimer = 0;
+    }
+  }
+
+  function cancelScheduled(opts) {
+    opts = opts || {};
     state.cancelledGen += 1;
+    clearCrossfadeTimer();
     stopSource(state.trackSrc); state.trackSrc = null;
     stopSource(state.introSrc); state.introSrc = null;
-    stopSource(state.crackleSrc); state.crackleSrc = null;
+    // Keep crackle running across playlist song changes unless hard stop.
+    if (!opts.keepCrackle) {
+      stopSource(state.crackleSrc); state.crackleSrc = null;
+    }
     state.introActive = false;
     if (state.ctx) {
       const now = state.ctx.currentTime;
-      [state.trackGain, state.introGain, state.crackleGainNode].forEach((g) => {
+      const gains = opts.keepCrackle
+        ? [state.trackGain, state.introGain]
+        : [state.trackGain, state.introGain, state.crackleGainNode];
+      gains.forEach((g) => {
         if (!g) return;
         try {
           g.gain.cancelScheduledValues(now);
@@ -255,6 +412,26 @@
         } catch (e) {}
       });
     }
+  }
+
+  /** Crossfade timing from current track credit, with safe fallbacks. */
+  function crossfadePlan(credit, bufferDuration) {
+    const defaultXf = CONFIG.trackCrossfadeSec;
+    const dur = (credit && credit.durationSeconds > 0)
+      ? credit.durationSeconds
+      : (bufferDuration > 0 ? bufferDuration : 0);
+    let xfSec = (credit && credit.crossfadeSeconds > 0) ? credit.crossfadeSeconds : defaultXf;
+    if (!Number.isFinite(xfSec) || xfSec <= 0) xfSec = defaultXf;
+    let startAt = (credit && credit.crossfadeStartSeconds > 0) ? credit.crossfadeStartSeconds : null;
+    if (startAt == null || !Number.isFinite(startAt)) {
+      startAt = dur > xfSec ? dur - xfSec : Math.max(0, dur * 0.85);
+    }
+    // Clamp: must leave room to start next song before buffer ends
+    if (dur > 0) {
+      startAt = Math.min(startAt, Math.max(0, dur - 0.05));
+      xfSec = Math.min(xfSec, Math.max(0.05, dur - startAt));
+    }
+    return { startAt: startAt, xfSec: xfSec, duration: dur };
   }
 
   function startAnalyserPump() {
@@ -297,40 +474,77 @@
     return src;
   }
 
+  function ensureCrackle(atTime, fadeInSec) {
+    if (!state.crackleBuf || !state.crackleGainNode) return;
+    if (state.crackleSrc) return; // already looping across songs
+    state.crackleSrc = makeBufferSource(state.crackleBuf, true);
+    state.crackleSrc.connect(state.crackleGainNode);
+    const now = state.ctx.currentTime;
+    const t0 = atTime != null ? atTime : now;
+    const fade = fadeInSec != null ? fadeInSec : CONFIG.fadeInSec;
+    state.crackleGainNode.gain.cancelScheduledValues(now);
+    state.crackleGainNode.gain.setValueAtTime(0, now);
+    state.crackleGainNode.gain.setValueAtTime(0, t0);
+    state.crackleGainNode.gain.linearRampToValueAtTime(CONFIG.crackleGain, t0 + Math.max(0.05, fade));
+    state.crackleSrc.start(t0);
+  }
+
+  function armPlaylistAdvance(myGen, trackStartedAt, plan) {
+    if (!isPlaylist() || state.playlist.length < 1) return;
+    clearCrossfadeTimer();
+    const waitMs = Math.max(50, Math.round(plan.startAt * 1000));
+    state.crossfadeTimer = setTimeout(() => {
+      state.crossfadeTimer = 0;
+      if (state.cancelledGen !== myGen || !state.playing) return;
+      advancePlaylist({ crossfade: true, withIntro: false }).catch(() => {});
+    }, waitMs);
+    // Also handle natural end if timer missed (short test tones)
+    if (state.trackSrc) {
+      state.trackSrc.onended = () => {
+        if (state.cancelledGen !== myGen || !state.playing) return;
+        if (state.crossfadeTimer) return; // advance already armed/fired
+        advancePlaylist({ crossfade: false, withIntro: false }).catch(() => {});
+      };
+    }
+    void trackStartedAt;
+  }
+
   function schedulePlayback(withIntro) {
-    const gen = state.cancelledGen;
     const ctx = state.ctx;
     const now = ctx.currentTime + 0.05;
     const vol = 1; // relative; master handles mute/volume
+    const playlist = isPlaylist();
 
-    cancelScheduled();
-    // cancelScheduled bumps gen — capture after
+    cancelScheduled({ keepCrackle: playlist && !!state.crackleSrc && !withIntro });
     const myGen = state.cancelledGen;
-    if (gen !== myGen - 1 && gen !== state.cancelledGen) {
-      /* ok */
-    }
-
     const stillValid = () => state.cancelledGen === myGen && state.playing;
 
-    state.trackSrc = makeBufferSource(state.trackBuf, true);
+    // Playlist: play each song once. Single-track: loop the one buffer.
+    state.trackSrc = makeBufferSource(state.trackBuf, !playlist);
     state.trackSrc.connect(state.trackGain);
+
+    const credit = currentCredit();
+    const bufDur = state.trackBuf && state.trackBuf.duration ? state.trackBuf.duration : 0;
+    const plan = crossfadePlan(credit, bufDur);
+    let trackStart = now;
 
     if (withIntro && state.introBuf) {
       state.introActive = true;
-      const introDur = state.introBuf.duration;
-      const cross = Math.min(CONFIG.introCrossfadeSec, Math.max(0.2, introDur * 0.4));
-      const trackStart = now + Math.max(0.05, introDur - cross);
+      // Needle-drop only when music first starts — not between playlist songs.
+      const dropAt = CONFIG.needleDropAtSec;
+      const fadeIn = CONFIG.trackFadeInSec;
+      trackStart = now + dropAt;
 
       state.introSrc = makeBufferSource(state.introBuf, false);
       state.introSrc.connect(state.introGain);
       state.introGain.gain.setValueAtTime(0, now);
       state.introGain.gain.linearRampToValueAtTime(vol, now + 0.08);
       state.introGain.gain.setValueAtTime(vol, trackStart);
-      state.introGain.gain.linearRampToValueAtTime(0, trackStart + cross);
+      state.introGain.gain.linearRampToValueAtTime(0, trackStart + fadeIn);
 
       state.trackGain.gain.setValueAtTime(0, now);
       state.trackGain.gain.setValueAtTime(0, trackStart);
-      state.trackGain.gain.linearRampToValueAtTime(vol, trackStart + cross);
+      state.trackGain.gain.linearRampToValueAtTime(vol, trackStart + fadeIn);
 
       state.introSrc.start(now);
       state.trackSrc.start(trackStart);
@@ -339,24 +553,118 @@
         state.introActive = false;
         syncTransportUi();
       };
+      ensureCrackle(trackStart, fadeIn);
     } else {
       state.introActive = false;
+      const fadeIn = CONFIG.fadeInSec;
       state.trackGain.gain.setValueAtTime(0, now);
-      state.trackGain.gain.linearRampToValueAtTime(vol, now + CONFIG.fadeInSec);
+      state.trackGain.gain.linearRampToValueAtTime(vol, now + fadeIn);
       state.trackSrc.start(now);
+      ensureCrackle(now, fadeIn);
     }
 
-    if (state.crackleBuf) {
-      state.crackleSrc = makeBufferSource(state.crackleBuf, true);
-      state.crackleSrc.connect(state.crackleGainNode);
-      state.crackleGainNode.gain.setValueAtTime(0, now);
-      state.crackleGainNode.gain.linearRampToValueAtTime(CONFIG.crackleGain, now + 0.4);
-      state.crackleSrc.start(now);
-    }
+    if (playlist) armPlaylistAdvance(myGen, trackStart, plan);
 
     applyMasterGain(0.05);
     startAnalyserPump();
     syncTransportUi();
+  }
+
+  async function advancePlaylist(opts) {
+    opts = opts || {};
+    if (!isPlaylist() || !state.playing) return;
+    const next = (state.trackIndex + 1) % state.playlist.length;
+    const xfSec = (opts.crossfade && currentCredit() && currentCredit().crossfadeSeconds > 0)
+      ? currentCredit().crossfadeSeconds
+      : CONFIG.trackCrossfadeSec;
+
+    let nextBuf;
+    try {
+      nextBuf = await loadTrackBuffer(next);
+    } catch (e) {
+      nextBuf = null;
+    }
+    // Skip broken entries once around the list
+    if (!nextBuf) {
+      let probe = next;
+      for (let i = 0; i < state.playlist.length - 1; i++) {
+        probe = (probe + 1) % state.playlist.length;
+        try {
+          nextBuf = await loadTrackBuffer(probe);
+        } catch (e) {
+          nextBuf = null;
+        }
+        if (nextBuf) {
+          state.trackIndex = probe;
+          break;
+        }
+      }
+      if (!nextBuf) return;
+    } else {
+      state.trackIndex = next;
+    }
+    state.trackBuf = nextBuf;
+    state.loadPromise = null;
+
+    if (!state.playing) return;
+    const ctx = state.ctx;
+    const now = ctx.currentTime + 0.02;
+    const vol = 1;
+    const myGen = state.cancelledGen;
+
+    // Crossfade on a separate outgoing gain so the new track can fade in on trackGain.
+    const oldSrc = state.trackSrc;
+    state.trackSrc = null;
+    if (opts.crossfade && oldSrc && state.master) {
+      try { oldSrc.disconnect(); } catch (e) {}
+      const outGain = ctx.createGain();
+      outGain.gain.value = vol;
+      try { oldSrc.connect(outGain); outGain.connect(state.master); } catch (e) {}
+      try {
+        outGain.gain.setValueAtTime(vol, now);
+        outGain.gain.linearRampToValueAtTime(0, now + xfSec);
+      } catch (e) {}
+      setTimeout(() => {
+        stopSource(oldSrc);
+        try { outGain.disconnect(); } catch (e) {}
+      }, Math.ceil(xfSec * 1000) + 40);
+    } else {
+      stopSource(oldSrc);
+    }
+
+    state.trackSrc = makeBufferSource(state.trackBuf, false);
+    state.trackSrc.connect(state.trackGain);
+    try {
+      state.trackGain.gain.cancelScheduledValues(now);
+      state.trackGain.gain.setValueAtTime(0, now);
+      state.trackGain.gain.linearRampToValueAtTime(vol, now + (opts.crossfade ? xfSec : CONFIG.fadeInSec));
+    } catch (e) {
+      state.trackGain.gain.value = vol;
+    }
+    state.trackSrc.start(now);
+    ensureCrackle(null, 0.05);
+
+    const credit = currentCredit();
+    const bufDur = state.trackBuf.duration || 0;
+    const plan = crossfadePlan(credit, bufDur);
+    armPlaylistAdvance(myGen, now, plan);
+    // Preload following track
+    const following = (state.trackIndex + 1) % state.playlist.length;
+    loadTrackBuffer(following).catch(() => {});
+    syncTransportUi();
+  }
+
+  async function nextTrack() {
+    if (!isPlaylist() || state.playlist.length < 2) return;
+    if (!state.playing) {
+      state.trackIndex = (state.trackIndex + 1) % state.playlist.length;
+      state.trackBuf = null;
+      state.loadPromise = null;
+      syncTransportUi();
+      return;
+    }
+    clearCrossfadeTimer();
+    await advancePlaylist({ crossfade: true, withIntro: false });
   }
 
   async function play() {
@@ -373,6 +681,7 @@
 
     try {
       await ensureContext();
+      state.loadPromise = null;
       await loadBuffers();
     } catch (e) {
       console.info('[hifi-music] Failed to load audio', e && e.message);
@@ -381,6 +690,7 @@
     }
 
     state.playing = true;
+    // Needle drop only when starting music (not brief resume, not between songs).
     const withIntro = !briefResume;
     if (!briefResume) state.stopKind = 'stopped';
     schedulePlayback(withIntro);
@@ -466,12 +776,18 @@
 
   function bindUi() {
     const playBtn = $('hifi-music-play');
+    const nextBtn = $('hifi-music-next');
     const muteBtn = $('hifi-music-mute');
     const vol = $('hifi-music-volume');
     if (playBtn) {
       playBtn.addEventListener('click', () => {
         if (state.playing) pause({});
         else play().catch(() => {});
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener('click', () => {
+        nextTrack().catch(() => {});
       });
     }
     if (muteBtn) {
@@ -502,6 +818,7 @@
     play,
     pause,
     stopHard,
+    nextTrack,
     setMuted,
     setVolume,
     onSkin,
@@ -509,6 +826,7 @@
     _state: state,
     _schedulePlayback: schedulePlayback,
     _cancelScheduled: cancelScheduled,
+    _crossfadePlan: crossfadePlan,
     _loadPrefs: loadPrefs,
     _savePrefs: savePrefs,
   };

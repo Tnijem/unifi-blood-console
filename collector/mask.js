@@ -14,6 +14,12 @@ const FAKE_HOST_LABELS = [
   'ion', 'jasper', 'keel', 'lumen', 'mesa', 'nova', 'orbit', 'prism',
 ];
 
+const FAKE_AGENT_NAMES = [
+  'Collector', 'Snapshot Writer', 'Backup Runner', 'Health Watch', 'Config Export',
+  'Log Shipper', 'Metric Rollup', 'Alert Relay', 'Inventory Sync', 'Cert Renewer',
+  'Tunnel Probe', 'Fleet Diff', 'Uptime Pinger', 'Quota Guard', 'Patch Scout',
+];
+
 const FAKE_ISP_NAMES = [
   'Example Fiber', 'Sample Broadband', 'Demo Cable Co.', 'Placeholder Telecom',
   'Documentation ISP', 'Lab Uplink LLC',
@@ -23,6 +29,12 @@ const FAKE_MODEL_LABELS = [
   'demo-model-a', 'demo-model-b', 'demo-model-c', 'demo-model-d',
   'lab-llm-small', 'lab-llm-medium',
 ];
+
+/** Fixed topology hub labels — never invent site/clinic names for these. */
+const FIXED_HUB_LABELS = {
+  'wan-hub': 'Internet',
+  'tailnet-hub': 'Tailnet',
+};
 
 const NAME_KEYS = new Set([
   'name', 'hostname', 'hostName', 'HostName', 'DNSName', 'dnsName', 'desc', 'label',
@@ -148,11 +160,56 @@ function fakeHostname(original) {
   return fake;
 }
 
+function fakeAgentName(original) {
+  const h = fnv1a('agent:' + original);
+  let fake = FAKE_AGENT_NAMES[h % FAKE_AGENT_NAMES.length];
+  if (h % 5 === 0) fake = fake + ' ' + String((h % 90) + 10);
+  if (fake === original) fake = FAKE_AGENT_NAMES[(h + 3) % FAKE_AGENT_NAMES.length];
+  return fake;
+}
+
 function fakeIsp(original) {
   const h = fnv1a('isp:' + original);
   let fake = FAKE_ISP_NAMES[h % FAKE_ISP_NAMES.length];
   if (fake === original) fake = FAKE_ISP_NAMES[(h + 1) % FAKE_ISP_NAMES.length];
   return fake;
+}
+
+function isAgentLikeObject(obj) {
+  if (!obj || typeof obj !== 'object') return false;
+  if (typeof obj.id === 'string' && /^agent[-_]/i.test(obj.id)) return true;
+  if (obj.lastRunAt != null || obj.nextRunAt != null || obj.failureReason !== undefined) return true;
+  if (Array.isArray(obj.history) && (obj.status != null || obj.durationMs != null)) return true;
+  return false;
+}
+
+function isTailnetPeerObject(obj) {
+  if (!obj || typeof obj !== 'object') return false;
+  if (obj.connectionType != null || obj.TailscaleIPs != null || obj.DNSName != null) return true;
+  if (typeof obj.id === 'string' && String(obj.kind || '').toLowerCase() === 'tailnet' && obj.id !== 'tailnet-hub') {
+    return true;
+  }
+  if (typeof obj.id === 'string' && obj.id.indexOf('peer:') === 0) return true;
+  return false;
+}
+
+function isTopologyHubObject(obj) {
+  if (!obj || typeof obj !== 'object') return false;
+  const id = String(obj.id || '');
+  if (FIXED_HUB_LABELS[id]) return true;
+  const kind = String(obj.kind || '').toLowerCase();
+  return kind === 'wan' || kind === 'internet';
+}
+
+function fixedHubLabel(obj) {
+  const id = String(obj && obj.id || '');
+  if (FIXED_HUB_LABELS[id]) return FIXED_HUB_LABELS[id];
+  const kind = String(obj && obj.kind || '').toLowerCase();
+  if (kind === 'wan' || kind === 'internet') return 'Internet';
+  if (id === 'tailnet-hub' || (kind === 'tailnet' && /hub/i.test(String(obj.label || obj.name || '')))) {
+    return 'Tailnet';
+  }
+  return null;
 }
 
 function fakeModel(original) {
@@ -212,10 +269,31 @@ function createMasker() {
     return remember('host', s, fakeHostname);
   }
 
+  function maskAgent(value) {
+    const s = String(value);
+    if (!s) return s;
+    return remember('agent', s, fakeAgentName);
+  }
+
   function maskIsp(value) {
     const s = String(value);
     if (!s) return s;
     return remember('isp', s, fakeIsp);
+  }
+
+  function maskGraphId(value) {
+    const s = String(value);
+    const m = /^(site|peer|gw):(.+)$/i.exec(s);
+    if (!m) return s;
+    return m[1].toLowerCase() + ':' + maskHost(m[2]);
+  }
+
+  function maskDisplayName(value, obj) {
+    const hub = fixedHubLabel(obj);
+    if (hub) return hub;
+    if (isAgentLikeObject(obj)) return maskAgent(value);
+    if (isTailnetPeerObject(obj)) return maskHost(value);
+    return maskName(value);
   }
 
   function maskModel(value) {
@@ -301,8 +379,36 @@ function createMasker() {
         out[k] = maskHost(v);
         continue;
       }
+      if (k === 'id' && typeof v === 'string' && /^(site|peer|gw):/i.test(v)) {
+        // Keep topology / graph ids aligned with masked siteId/hostId / peer ids.
+        out[k] = maskGraphId(v);
+        continue;
+      }
       if (k === 'id' && typeof v === 'string' && (obj.reportedState || obj.ipAddress || obj.type === 'console')) {
         out[k] = maskHost(v);
+        continue;
+      }
+      if ((k === 'from' || k === 'to' || k === 'source' || k === 'target') && typeof v === 'string' && /^(site|peer|gw):/i.test(v)) {
+        out[k] = maskGraphId(v);
+        continue;
+      }
+      if ((k === 'label' || k === 'name') && typeof v === 'string' && isTopologyHubObject(obj)) {
+        out[k] = fixedHubLabel(obj) || v;
+        continue;
+      }
+      if (k === 'ispInfo' && v && typeof v === 'object' && !Array.isArray(v)) {
+        const ispOut = maskObject(v);
+        if (v.name != null) ispOut.name = maskIsp(String(v.name));
+        out[k] = ispOut;
+        continue;
+      }
+      if ((k === 'name' || k === 'label' || k === 'displayName' || k === 'desc') && typeof v === 'string') {
+        out[k] = maskDisplayName(v, obj);
+        continue;
+      }
+      if ((k === 'note' || k === 'summary' || k === 'detail') && typeof v === 'string' && isAgentLikeObject(obj)) {
+        // Agent notes may mention sites — keep as free text (no site-name factory).
+        out[k] = maskFreeText(v);
         continue;
       }
       out[k] = maskValue(k, v);
@@ -325,6 +431,8 @@ function createMasker() {
     maskMac,
     maskEmail,
     maskHost,
+    maskAgent,
+    maskIsp,
     maskFreeText,
   };
 }

@@ -974,17 +974,30 @@
     }
 
     if (state.siteView === 'cards') {
-      container.innerHTML = '<div class="site-grid site-grid-compact">' + list.map((s) => {
+      const trafficAvail = list.filter((s) => {
+        const tr = siteTrafficFor(s);
+        return tr && tr.available !== false && ((tr.rx && tr.rx.length) || (tr.tx && tr.tx.length) || tr.sent || tr.recv);
+      }).length;
+      const trafficNote = trafficAvail === 0
+        ? '<p class="section-traffic-note honest-note" id="sites-traffic-note">Site traffic series unavailable for this fleet — sparklines omitted on cards.</p>'
+        : (trafficAvail < list.length
+          ? '<p class="section-traffic-note honest-note" id="sites-traffic-note">Traffic series missing for ' + (list.length - trafficAvail) + ' of ' + list.length + ' sites — those cards omit sparklines.</p>'
+          : '');
+      container.innerHTML = trafficNote + '<div class="site-grid site-grid-compact">' + list.map((s) => {
         const wanText = s.wanUptime !== null ? fmtPct(s.wanUptime) : 'No WAN';
         const tr = siteTrafficFor(s);
-        const spark = tr && tr.available !== false
-          ? sparklineSvg(tr.rx.length ? tr.rx : [0], tr.tx.length ? tr.tx : [0])
-          : '<div class="metric-unavailable compact">Traffic series unavailable</div>';
-        const totals = tr
-          ? ('↓ ' + fmtBytesLong(tr.recv) + ' · ↑ ' + fmtBytesLong(tr.sent))
-          : 'Traffic n/a';
+        const hasTraffic = tr && tr.available !== false && ((tr.rx && tr.rx.length) || (tr.tx && tr.tx.length) || tr.sent || tr.recv);
+        const sparkBlock = hasTraffic
+          ? ('<div class="site-spark">' +
+              '<div class="spark-head"><span class="spark-title">Traffic</span><span class="spark-totals">' +
+                esc('↓ ' + fmtBytesLong(tr.recv) + ' · ↑ ' + fmtBytesLong(tr.sent)) + '</span></div>' +
+              sparklineSvg(tr.rx.length ? tr.rx : [0], tr.tx.length ? tr.tx : [0]) +
+            '</div>')
+          : '';
+        const problem = s.sev === 'crit' || s.sev === 'warn';
         return (
-          '<article class="site-card site-card-compact" data-site-id="' + esc(s.id) + '">' +
+          '<article class="site-card site-card-compact' + (problem ? ' site-card-problem' : ' site-card-healthy') + '" data-site-id="' + esc(s.id) + '"' +
+            (problem ? '' : ' data-compact-collapsible="1"') + '>' +
             '<div class="site-card-head">' +
               '<button type="button" class="site-name-btn" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
                 '<span class="site-name">' + esc(s.name) + '</span>' +
@@ -992,7 +1005,7 @@
               '</button>' +
               statusMeta(s.sev, s.status) +
             '</div>' +
-            '<div class="kpi-strip kpi-strip-compact">' +
+            '<div class="kpi-strip kpi-strip-compact site-card-expand">' +
               '<button type="button" class="kpi-cell" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
                 '<span class="kpi-cell-lbl">Dev</span><span class="kpi-cell-val">' + s.onlineDevice + '/' + s.totalDevice + '</span></button>' +
               '<button type="button" class="kpi-cell" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
@@ -1002,11 +1015,8 @@
               '<button type="button" class="kpi-cell" data-action="site-wan" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
                 '<span class="kpi-cell-lbl">WAN</span><span class="kpi-cell-val">' + esc(wanText) + '</span></button>' +
             '</div>' +
-            '<div class="site-spark">' +
-              '<div class="spark-head"><span class="spark-title">Traffic</span><span class="spark-totals">' + esc(totals) + '</span></div>' +
-              spark +
-            '</div>' +
-            '<div class="site-footer">' +
+            sparkBlock +
+            '<div class="site-footer site-card-expand">' +
               '<span class="site-isp" title="' + esc(s.isp + ' · ' + s.wanIp) + '">' + esc(s.wanIp) + '</span>' +
               '<div class="site-links">' +
                 (s.protectCount > 0 ? '<button type="button" class="link-chip" data-action="site-protect" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' + s.protectCount + ' Protect</button>' : '') +
@@ -1029,6 +1039,16 @@
           else if (action === 'site-access') openDevicesModal(name + ' — Access Devices', 'Site Manager · ' + name, devs.filter((d) => d.productLine === 'access'));
           else if (action === 'site-wan') openSitesModal(name + ' — WAN & Site Telemetry', 'Site Manager · ' + name, hostId);
           else openDevicesModal(name + ' — Managed Devices', 'Site Manager · ' + name, devs);
+        });
+      });
+      // Mobile: tap healthy compact rows to expand (problem sites stay open).
+      container.querySelectorAll('.site-card-healthy[data-compact-collapsible="1"]').forEach((card) => {
+        const head = card.querySelector('.site-card-head');
+        if (!head) return;
+        head.addEventListener('click', (ev) => {
+          if (ev.target.closest('[data-action]')) return;
+          if (window.matchMedia && !window.matchMedia('(max-width: 640px)').matches) return;
+          card.classList.toggle('is-expanded');
         });
       });
     } else {
@@ -2573,23 +2593,39 @@
       return;
     }
 
-    let nodes = asArray(graph.nodes).map((n, i) => ({
-      id: String(n.id || n.name || ('node-' + i)),
-      name: n.name || n.label || n.id || 'Node',
-      kind: String(n.kind || n.type || 'site').toLowerCase(),
-      status: n.status || (nodeOnline(n) ? 'online' : 'offline'),
-      online: nodeOnline(n),
-      hostId: n.hostId || n.siteId || '',
-      site: n.site || n.label || n.name,
-      raw: n,
-      sev: n.sev
-    }));
-    // Never silently drop Site Manager sites — merge any missing ones.
-    const siteIds = new Set(nodes.filter((n) => n.kind === 'site').map((n) => n.id));
+    let nodes = asArray(graph.nodes).map((n, i) => {
+      const id = String(n.id || n.name || ('node-' + i));
+      const kind = String(n.kind || n.type || 'site').toLowerCase();
+      let name = n.name || n.label || n.id || 'Node';
+      // Fixed hub labels — never show masked clinic/site names on WAN/Tailnet hubs.
+      if (id === 'wan-hub' || kind === 'wan' || kind === 'internet') name = 'Internet';
+      else if (id === 'tailnet-hub') name = 'Tailnet';
+      return {
+        id,
+        name,
+        kind,
+        status: n.status || (nodeOnline(n) ? 'online' : 'offline'),
+        online: nodeOnline(n),
+        hostId: n.hostId || n.siteId || '',
+        site: n.site || n.label || n.name,
+        raw: n,
+        sev: n.sev
+      };
+    });
+    // Merge Site Manager sites that are truly missing — match by site:id, bare id, or hostId
+    // so masked siteIds that already appear in the graph are not drawn twice.
+    const siteNodes = nodes.filter((n) => n.kind === 'site');
+    const siteIds = new Set(siteNodes.map((n) => n.id));
+    const siteHostIds = new Set(siteNodes.map((n) => String(n.hostId || '')).filter(Boolean));
     (state.model.sites || []).forEach((s) => {
       const id = 'site:' + s.id;
-      if (siteIds.has(id)) return;
+      const bare = String(s.id || '');
+      if (siteIds.has(id) || siteIds.has(bare) || (s.hostId && siteHostIds.has(String(s.hostId)))) return;
+      // Also treat "already have as many site nodes as Site Manager sites" as complete
+      // when the graph came from the same fleet (avoids double-draw on id-scheme drift).
+      if (siteIds.size >= (state.model.sites || []).length && siteIds.size > 0) return;
       siteIds.add(id);
+      if (s.hostId) siteHostIds.add(String(s.hostId));
       nodes.push({
         id,
         name: s.name,
@@ -2690,13 +2726,17 @@
       const hub = n.kind === 'wan' || n.kind === 'internet' || n.id === 'tailnet-hub' || n.id === layout.wanHubId || n.id === layout.tnHubId;
       const lb = p.labelBox || { x: p.x + 12, y: p.y - 6, w: 80, h: 14, text: n.name };
       const r = hub ? 14 : (n.kind === 'gateway' ? 7 : 10);
+      // Left-side labels hug the disk with end-anchor; right/top/bottom stay start-anchored.
+      const leftSide = p.labelSide === 'left';
+      const anchor = leftSide ? 'end' : 'start';
+      const tx = leftSide ? (lb.x + lb.w) : lb.x;
       parts.push(
         '<g class="topology-node' + (hub ? ' topology-hub' : '') + (n.online ? ' ' + sev : ' offline crit') + '" data-node-id="' + esc(n.id) + '">' +
           '<circle class="topology-node-disk" tabindex="0" role="button" focusable="true" data-node-id="' + esc(n.id) + '" ' +
             'aria-label="' + esc(n.name + ', ' + n.kind + ', ' + (n.online ? 'online' : 'offline')) + '" ' +
             'cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" />' +
-          '<text class="topology-node-label" text-anchor="start" x="' + lb.x.toFixed(1) + '" y="' + (lb.y + 11).toFixed(1) + '">' + esc(lb.text || n.name) + '</text>' +
-          (hub ? '' : '<text class="topology-node-kind" text-anchor="start" x="' + lb.x.toFixed(1) + '" y="' + (lb.y + 23).toFixed(1) + '">' + esc(n.kind) + '</text>') +
+          '<text class="topology-node-label" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 11).toFixed(1) + '">' + esc(lb.text || n.name) + '</text>' +
+          (hub ? '' : '<text class="topology-node-kind" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 23).toFixed(1) + '">' + esc(n.kind) + '</text>') +
         '</g>'
       );
     });
@@ -2713,6 +2753,28 @@
     host.setAttribute('role', 'group');
     host.setAttribute('aria-label', 'Animated fleet topology map');
     host.classList.toggle('topo-mobile', layout.mode === 'mobile');
+    const topoToggle = $('topology-summary-toggle');
+    if (topoToggle) {
+      const mobile = layout.mode === 'mobile';
+      topoToggle.hidden = !mobile;
+      if (mobile) {
+        const expanded = state.homelab._topoExpanded === true;
+        host.classList.toggle('topo-collapsed-mobile', !expanded);
+        topoToggle.setAttribute('aria-expanded', String(expanded));
+        topoToggle.textContent = expanded
+          ? ('Hide map · ' + siteCount + ' sites · ' + peerCount + ' hosts')
+          : ('Show full topology · ' + siteCount + ' sites · ' + peerCount + ' hosts');
+        if (!topoToggle._bound) {
+          topoToggle._bound = true;
+          topoToggle.addEventListener('click', () => {
+            state.homelab._topoExpanded = !state.homelab._topoExpanded;
+            renderTopology();
+          });
+        }
+      } else {
+        host.classList.remove('topo-collapsed-mobile');
+      }
+    }
 
     const packetEls = host.querySelectorAll('.topology-packet');
     let pIdx = 0;
