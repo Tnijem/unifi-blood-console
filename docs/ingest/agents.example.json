@@ -7,28 +7,58 @@
       "name": "Snapshot collector",
       "description": "Writes data/snapshots/latest.json from UniFi, Tailscale, and local ingest files.",
       "status": "idle",
-      "updatedAt": "2026-12-29T00:00:00Z"
+      "updatedAt": "2026-12-29T00:00:00Z",
+      "lastRunAt": "2026-12-29T00:00:00Z",
+      "nextRunAt": "2026-12-29T00:01:00Z",
+      "durationMs": 1840,
+      "failureReason": null,
+      "history": [
+        { "at": "2026-12-29T00:00:00Z", "status": "idle", "durationMs": 1840, "note": "Wrote snapshot" },
+        { "at": "2026-12-28T23:59:00Z", "status": "idle", "durationMs": 1762, "note": "Wrote snapshot" }
+      ]
     },
     {
       "id": "agent-backup",
       "name": "Nightly backup",
       "description": "Scheduled configuration export.",
       "status": "scheduled",
-      "updatedAt": "2026-12-28T02:00:00Z"
+      "updatedAt": "2026-12-28T02:00:00Z",
+      "lastRunAt": "2026-12-28T02:00:00Z",
+      "nextRunAt": "2026-12-29T02:00:00Z",
+      "durationMs": 42110,
+      "failureReason": null,
+      "history": [
+        { "at": "2026-12-28T02:00:00Z", "status": "idle", "durationMs": 42110, "note": "Exported controller configs" }
+      ]
     },
     {
       "id": "agent-index",
       "name": "Log indexer",
       "description": "Currently indexing Protect motion events.",
       "status": "running",
-      "updatedAt": "2026-12-29T00:01:12Z"
+      "updatedAt": "2026-12-29T00:01:12Z",
+      "lastRunAt": "2026-12-29T00:01:12Z",
+      "nextRunAt": null,
+      "durationMs": 12600,
+      "failureReason": null,
+      "history": [
+        { "at": "2026-12-29T00:01:12Z", "status": "running", "durationMs": 12600, "note": "Indexing current batch" }
+      ]
     },
     {
       "id": "agent-report",
       "name": "Weekly report",
       "description": "Last run failed a health check.",
       "status": "failed",
-      "updatedAt": "2026-12-28T18:44:00Z"
+      "updatedAt": "2026-12-28T18:44:00Z",
+      "lastRunAt": "2026-12-28T18:44:00Z",
+      "nextRunAt": "2026-12-29T18:44:00Z",
+      "durationMs": 910,
+      "failureReason": "Health check did not return HTTP 200 from the report target",
+      "history": [
+        { "at": "2026-12-28T18:44:00Z", "status": "failed", "durationMs": 910, "note": "Health check failed" },
+        { "at": "2026-12-21T18:40:00Z", "status": "idle", "durationMs": 15440, "note": "Report published" }
+      ]
     }
   ]
 }

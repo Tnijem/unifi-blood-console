@@ -50,4 +50,29 @@ describe('mask.js', () => {
     assert.notEqual(masked.a.ip, masked.b.ip);
     assert.notEqual(masked.a.name, masked.b.name);
   });
+
+  it('masks ISP labels, tailnet domains, emails, reasons, and cloud links', () => {
+    const masked = maskPayload({
+      ispInfo: { name: 'Comcast Business Real' },
+      isp: 'Comcast Business Real',
+      accountLabel: 'acct-998877-real',
+      dnsName: 'core-router.tailnet-real.ts.net',
+      email: 'noc@real-customer.example',
+      reason: 'Tailscale peer core-router.tailnet-real.ts.net at 10.9.8.7 failed for noc@real-customer.example',
+      nested: {
+        unexpected: 'Contact noc@real-customer.example about 10.9.8.7',
+        cloudUrl: 'https://unifi.ui.com/consoles/REALHOSTID999/network/default/dashboard',
+      },
+      model: 'Morpheus-local-llama-real',
+    });
+    const blob = JSON.stringify(masked);
+    assert.equal(blob.includes('Comcast Business Real'), false);
+    assert.equal(blob.includes('acct-998877-real'), false);
+    assert.equal(blob.includes('core-router.tailnet-real.ts.net'), false);
+    assert.equal(blob.includes('noc@real-customer.example'), false);
+    assert.equal(blob.includes('10.9.8.7'), false);
+    assert.equal(blob.includes('REALHOSTID999'), false);
+    assert.equal(blob.includes('Morpheus-local-llama-real'), false);
+    assert.match(masked.nested.cloudUrl, /^https:\/\/unifi\.ui\.com\/?$/);
+  });
 });

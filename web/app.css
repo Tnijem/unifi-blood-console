@@ -2109,3 +2109,234 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   border: 1px solid #7A838C;
 }
 [data-skin="hifi"] .section-controls .filter-chips { min-width: 0; }
+
+/* Compact site cards (sparkline + gateway status embedded) */
+.site-grid-compact {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.site-card-compact {
+  padding: 10px 12px 8px;
+  gap: 8px;
+}
+.kpi-strip-compact {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.kpi-strip-compact .kpi-cell {
+  padding: 6px 4px;
+}
+.kpi-strip-compact .kpi-cell-lbl { font-size: 9px; }
+.kpi-strip-compact .kpi-cell-val { font-size: 13px; }
+.site-spark {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.site-spark .sparkline { width: 100%; height: 40px; }
+.site-spark .spark-head { gap: 6px; }
+.site-spark .spark-title { font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.site-spark .spark-totals { font-size: 10px; }
+.metric-unavailable.compact {
+  font-size: 11px;
+  padding: 6px 8px;
+}
+.feed-note {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+.cloud-link-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  text-decoration: none;
+  pointer-events: none;
+}
+
+/* Topology fill + mobile stacked list */
+.topology-map.topo-mobile {
+  min-height: 0;
+  overflow: auto;
+  max-height: none;
+}
+.topology-map.topo-mobile .topology-svg {
+  min-height: 0;
+  height: auto;
+}
+.topo-count { margin-left: auto; color: var(--text-secondary); }
+
+/* Agents / Activity rich layout */
+.agents-summary,
+.activity-summary {
+  margin-bottom: 14px;
+}
+.status-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.status-tile {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.status-tile-val {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.status-tile-lbl {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.status-tile.ok .status-tile-val { color: var(--status-ok); }
+.status-tile.warn .status-tile-val { color: var(--status-warn); }
+.status-tile.crit .status-tile-val { color: var(--status-crit); }
+.status-tile.idle .status-tile-val { color: var(--text-secondary); }
+
+.agent-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.agent-card {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.agent-card:hover { border-color: var(--border-strong); background: var(--bg-elevated); }
+.agent-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.agent-card-title { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.agent-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.agent-stats .kpi-cell-lbl {
+  display: block;
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.agent-stats .kpi-cell-val {
+  display: block;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-fail {
+  font-size: 12px;
+  color: var(--status-crit);
+  background: var(--status-crit-tint);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+}
+.agent-detail {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.agent-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 8px;
+}
+.agent-history li {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 4px 8px;
+  font-size: 11px;
+}
+.agent-history-status { font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.agent-history li.failed .agent-history-status,
+.agent-history li.crit .agent-history-status { color: var(--status-crit); }
+.agent-history li.running .agent-history-status { color: var(--status-ok); }
+.agent-history-meta { font-family: var(--font-mono); color: var(--text-muted); }
+.agent-history-reason { grid-column: 1 / -1; color: var(--text-secondary); }
+.agent-history-empty {
+  font-size: 11px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 8px;
+}
+.panel-empty-rich {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 24px;
+}
+.panel-empty-rich p { margin: 0; max-width: 62ch; }
+.panel-empty-rich .empty-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+#view-agents,
+#view-activity {
+  min-height: calc(100vh - 120px);
+}
+
+@media (max-width: 1199px) {
+  .site-grid-compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .agent-card-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 1024px) {
+  .site-grid-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .status-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 850px) {
+  .site-grid-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .site-grid-compact { grid-template-columns: 1fr; }
+  .status-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .agent-stats { grid-template-columns: 1fr; }
+  .topology-map.topo-mobile { border-radius: var(--radius-md); }
+}
+
+[data-skin="hifi"] .status-tile,
+[data-skin="hifi"] .agent-card,
+[data-skin="hifi"] .site-card-compact {
+  background:
+    linear-gradient(180deg, rgba(220, 235, 245, 0.05) 0%, rgba(220, 235, 245, 0) 18%),
+    #0B1218;
+  border: 1px solid #3A4A57;
+  box-shadow: inset 0 1px 0 rgba(220, 235, 245, 0.12), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+[data-skin="hifi"] .agent-card:hover {
+  border-color: #33DCFF;
+}
+[data-skin="hifi"] .cloud-link-disabled { color: #5A6E7D; }

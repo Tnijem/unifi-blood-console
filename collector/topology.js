@@ -18,6 +18,35 @@ function siteStatus(site) {
   return 'online';
 }
 
+function wanLinkStatus(status) {
+  if (status === 'offline') return 'offline';
+  if (status === 'degraded') return 'degraded';
+  if (status === 'online') return 'online';
+  return status || 'unknown';
+}
+
+function trafficBytesPerSec(row) {
+  if (!row) return null;
+  const tx = row.bytesPerSecTx;
+  const rx = row.bytesPerSecRx;
+  if (tx == null && rx == null) return null;
+  return (tx || 0) + (rx || 0);
+}
+
+function wanHubStatus(siteStatuses, siteCount) {
+  if (!siteCount) return 'unknown';
+  if (siteStatuses.every((s) => s === 'offline')) return 'offline';
+  if (siteStatuses.some((s) => s === 'offline' || s === 'degraded')) return 'degraded';
+  if (siteStatuses.every((s) => s === 'online')) return 'online';
+  return 'unknown';
+}
+
+/**
+ * Honest topology:
+ * - Internet/WAN hub connects every site.
+ * - Tailnet hub connects only devices Tailscale reports as peers.
+ * Never claim a UniFi site is on the tailnet unless it appears in tailnet.devices.
+ */
 function buildTopology({ sites, hosts, devices, tailnet, traffic }) {
   const nodes = [];
   const links = [];
@@ -27,9 +56,22 @@ function buildTopology({ sites, hosts, devices, tailnet, traffic }) {
   const trafficSites = new Map(((traffic && traffic.sites) || []).map((s) => [s.id, s]));
   const trafficDevs = new Map(((traffic && traffic.devices) || []).map((d) => [d.id, d]));
 
-  const homeId = 'tailnet-hub';
+  const wanId = 'wan-hub';
+  const tailnetId = 'tailnet-hub';
+  const siteStatuses = siteList.map(siteStatus);
+  const peers = (tailnet && tailnet.devices) || [];
+
   nodes.push({
-    id: homeId,
+    id: wanId,
+    label: 'Internet',
+    kind: 'wan',
+    status: wanHubStatus(siteStatuses, siteList.length),
+    trafficRx: null,
+    trafficTx: null,
+  });
+
+  nodes.push({
+    id: tailnetId,
     label: 'Tailnet',
     kind: 'tailnet',
     status: tailnet && tailnet.ok ? 'online' : 'unknown',
@@ -49,51 +91,34 @@ function buildTopology({ sites, hosts, devices, tailnet, traffic }) {
       trafficRx: t.bytesPerSecRx ?? null,
       trafficTx: t.bytesPerSecTx ?? null,
     });
-    const host = hostsById.get(site.hostId);
-    const gwId = 'gw:' + (site.hostId || id);
-    nodes.push({
-      id: gwId,
-      label: (host && host.reportedState && host.reportedState.hostname) || 'gateway',
-      kind: 'gateway',
-      status,
-      trafficRx: t.bytesPerSecRx ?? null,
-      trafficTx: t.bytesPerSecTx ?? null,
-    });
     links.push({
-      from: gwId,
-      to: 'site:' + id,
+      from: 'site:' + id,
+      to: wanId,
       kind: 'wan',
-      status,
-      bytesPerSec: (t.bytesPerSecTx || 0) + (t.bytesPerSecRx || 0) || null,
-    });
-    links.push({
-      from: homeId,
-      to: gwId,
-      kind: 'tailnet',
-      status: tailnet && tailnet.ok ? 'online' : 'unknown',
-      bytesPerSec: null,
+      status: wanLinkStatus(status),
+      bytesPerSec: trafficBytesPerSec(t),
     });
   }
 
-  const peers = (tailnet && tailnet.devices) || [];
   for (const peer of peers) {
     const t = trafficDevs.get(peer.id) || {};
     const rx = t.bytesPerSecRx ?? null;
     const tx = t.bytesPerSecTx ?? null;
+    const peerStatus = peer.online ? peer.connectionType : 'offline';
     nodes.push({
       id: 'peer:' + peer.id,
       label: peer.name || peer.hostname || peer.id,
       kind: 'tailnet',
-      status: peer.online ? peer.connectionType : 'offline',
+      status: peerStatus,
       trafficRx: rx,
       trafficTx: tx,
     });
     links.push({
-      from: homeId,
+      from: tailnetId,
       to: 'peer:' + peer.id,
       kind: 'tailnet',
-      status: peer.online ? peer.connectionType : 'offline',
-      bytesPerSec: (tx || 0) + (rx || 0) || null,
+      status: peerStatus,
+      bytesPerSec: trafficBytesPerSec(t),
     });
   }
 

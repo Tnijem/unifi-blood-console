@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { buildTopology } = require('./collector/topology');
 
 const overviewPath = path.join(__dirname, 'web', 'demo-overview.json');
 const outPath = path.join(__dirname, 'fixtures', 'demo-full.json');
@@ -41,14 +42,8 @@ function main() {
   const hosts = (overview.hosts && overview.hosts.data) || [];
   const sites = (overview.sites && overview.sites.data) || [];
 
-  const siteSlice = sites.slice(0, 8);
-  const home = sites.find((s) => {
-    const host = hosts.find((h) => h.id === s.hostId);
-    return host && host.reportedState && host.reportedState.name === 'Demo Home Lab';
-  }) || sites[14] || sites[0];
-  if (home && !siteSlice.includes(home)) siteSlice.push(home);
-
-  const trafficSites = siteSlice.map((site, i) => {
+  // Include EVERY site — never silently drop for the demo topology/traffic.
+  const trafficSites = sites.map((site, i) => {
     const host = hosts.find((h) => h.id === site.hostId);
     const name = (host && host.reportedState && host.reportedState.name) || site.siteId;
     const sentTotal = 8_000_000_000 + Math.floor(rnd() * 4_000_000_000);
@@ -69,9 +64,9 @@ function main() {
 
   const tailnetDevices = [
     {
-      id: 'demo-morpheus',
-      name: 'Morpheus',
-      hostname: 'morpheus',
+      id: 'demo-atlas-core',
+      name: 'Atlas Core',
+      hostname: 'atlas-core',
       os: 'linux',
       addresses: ['100.64.0.10'],
       connectionType: 'direct',
@@ -86,9 +81,9 @@ function main() {
       },
     },
     {
-      id: 'demo-neo',
-      name: 'Neo',
-      hostname: 'neo',
+      id: 'demo-cipher-node',
+      name: 'Cipher Node',
+      hostname: 'cipher-node',
       os: 'linux',
       addresses: ['100.64.0.11'],
       connectionType: 'direct',
@@ -103,9 +98,9 @@ function main() {
       },
     },
     {
-      id: 'demo-voa-argus01',
-      name: 'voa-argus01',
-      hostname: 'voa-argus01',
+      id: 'demo-harbor-monitor-01',
+      name: 'harbor-monitor-01',
+      hostname: 'harbor-monitor-01',
       os: 'linux',
       addresses: ['100.64.0.21'],
       connectionType: 'relay',
@@ -120,9 +115,9 @@ function main() {
       },
     },
     {
-      id: 'demo-voa-billing01',
-      name: 'voa-billing01',
-      hostname: 'voa-billing01',
+      id: 'demo-ledger-relay-01',
+      name: 'ledger-relay-01',
+      hostname: 'ledger-relay-01',
       os: 'linux',
       addresses: ['100.64.0.22'],
       connectionType: 'direct',
@@ -187,94 +182,100 @@ function main() {
     };
   });
 
-  const nodes = [];
-  const links = [];
-  nodes.push({
-    id: 'tailnet-hub',
-    label: 'Tailnet',
-    kind: 'tailnet',
-    status: 'online',
-    trafficRx: trafficDevices.reduce((a, d) => a + (d.bytesPerSecRx || 0), 0),
-    trafficTx: trafficDevices.reduce((a, d) => a + (d.bytesPerSecTx || 0), 0),
+  const tailnet = {
+    configured: true,
+    ok: true,
+    available: true,
+    source: 'demo',
+    devices: tailnetDevices,
+  };
+  const traffic = {
+    updatedAt: new Date(now).toISOString(),
+    sites: trafficSites,
+    devices: trafficDevices,
+  };
+  const topology = buildTopology({
+    sites: overview.sites,
+    hosts: overview.hosts,
+    devices: overview.devices,
+    tailnet,
+    traffic,
   });
-
-  for (const row of trafficSites) {
-    const site = sites.find((s) => s.siteId === row.id);
-    const host = site && hosts.find((h) => h.id === site.hostId);
-    const gwStatus = (site && site.statistics && site.statistics.counts && site.statistics.counts.offlineDevice)
-      ? 'degraded'
-      : 'online';
-    nodes.push({
-      id: 'site:' + row.id,
-      label: row.name,
-      kind: 'site',
-      status: gwStatus,
-      trafficRx: row.bytesPerSecRx,
-      trafficTx: row.bytesPerSecTx,
-    });
-    const gwId = 'gw:' + (site ? site.hostId : row.id);
-    nodes.push({
-      id: gwId,
-      label: (host && host.reportedState && host.reportedState.hostname) || 'gateway',
-      kind: 'gateway',
-      status: gwStatus,
-      trafficRx: row.bytesPerSecRx,
-      trafficTx: row.bytesPerSecTx,
-    });
-    links.push({
-      from: gwId,
-      to: 'site:' + row.id,
-      kind: 'wan',
-      status: gwStatus,
-      bytesPerSec: (row.bytesPerSecTx || 0) + (row.bytesPerSecRx || 0),
-    });
-    links.push({
-      from: 'tailnet-hub',
-      to: gwId,
-      kind: 'tailnet',
-      status: 'online',
-      bytesPerSec: null,
-    });
-  }
-
-  for (const d of tailnetDevices) {
-    const t = trafficDevices.find((x) => x.id === d.id);
-    nodes.push({
-      id: 'peer:' + d.id,
-      label: d.name,
-      kind: 'tailnet',
-      status: d.online ? d.connectionType : 'offline',
-      trafficRx: t ? t.bytesPerSecRx : null,
-      trafficTx: t ? t.bytesPerSecTx : null,
-    });
-    links.push({
-      from: 'tailnet-hub',
-      to: 'peer:' + d.id,
-      kind: 'tailnet',
-      status: d.online ? d.connectionType : 'offline',
-      bytesPerSec: t ? (t.bytesPerSecTx || 0) + (t.bytesPerSecRx || 0) : null,
-    });
-  }
 
   const agents = {
     source: 'demo',
     available: true,
     configured: true,
+    updatedAt: new Date(now).toISOString(),
     items: [
-      { id: 'agent-collect', name: 'Snapshot collector', description: 'Writes latest.json from UniFi and tailnet sources', status: 'idle', updatedAt: new Date(now - 20000).toISOString() },
-      { id: 'agent-backup', name: 'Nightly backup', description: 'Scheduled config export', status: 'scheduled', updatedAt: new Date(now - 3600000).toISOString() },
-      { id: 'agent-index', name: 'Log indexer', description: 'Indexing Protect motion events', status: 'running', updatedAt: new Date(now - 5000).toISOString() },
-      { id: 'agent-report', name: 'Weekly report', description: 'Last run failed health check', status: 'failed', updatedAt: new Date(now - 7200000).toISOString() },
+      {
+        id: 'agent-collect',
+        name: 'Snapshot collector',
+        description: 'Writes latest.json from UniFi and tailnet sources',
+        status: 'idle',
+        updatedAt: new Date(now - 20000).toISOString(),
+        lastRunAt: new Date(now - 20000).toISOString(),
+        nextRunAt: new Date(now + 280000).toISOString(),
+        durationMs: 4200,
+        failureReason: null,
+        history: [
+          { at: new Date(now - 20000).toISOString(), status: 'idle', durationMs: 4200, note: 'Wrote snapshot with 22 sites' },
+          { at: new Date(now - 320000).toISOString(), status: 'idle', durationMs: 3900, note: 'Wrote snapshot' },
+        ],
+      },
+      {
+        id: 'agent-backup',
+        name: 'Nightly backup',
+        description: 'Scheduled config export',
+        status: 'scheduled',
+        updatedAt: new Date(now - 3600000).toISOString(),
+        lastRunAt: new Date(now - 3600000).toISOString(),
+        nextRunAt: new Date(now + 7200000).toISOString(),
+        durationMs: 61000,
+        failureReason: null,
+        history: [
+          { at: new Date(now - 3600000).toISOString(), status: 'idle', durationMs: 61000, note: 'Exported controller configs' },
+        ],
+      },
+      {
+        id: 'agent-index',
+        name: 'Log indexer',
+        description: 'Indexing Protect motion events',
+        status: 'running',
+        updatedAt: new Date(now - 5000).toISOString(),
+        lastRunAt: new Date(now - 5000).toISOString(),
+        nextRunAt: null,
+        durationMs: 12600,
+        failureReason: null,
+        history: [
+          { at: new Date(now - 5000).toISOString(), status: 'running', durationMs: 12600, note: 'Indexing current batch' },
+          { at: new Date(now - 7200000).toISOString(), status: 'idle', durationMs: 180000, note: 'Indexed Protect events' },
+        ],
+      },
+      {
+        id: 'agent-report',
+        name: 'Weekly report',
+        description: 'Last run failed health check',
+        status: 'failed',
+        updatedAt: new Date(now - 7200000).toISOString(),
+        lastRunAt: new Date(now - 7200000).toISOString(),
+        nextRunAt: new Date(now + 86400000 * 6).toISOString(),
+        durationMs: 1200,
+        failureReason: 'Health check endpoint returned HTTP 503',
+        history: [
+          { at: new Date(now - 7200000).toISOString(), status: 'failed', durationMs: 1200, note: 'Health check endpoint returned HTTP 503' },
+        ],
+      },
     ],
   };
 
   const activity = {
     events: [
-      { id: 'demo-ev-1', ts: new Date(now - 120000).toISOString(), kind: 'tailnet', summary: 'Maple MacBook is now offline', detail: 'Previously direct (online)' },
-      { id: 'demo-ev-2', ts: new Date(now - 300000).toISOString(), kind: 'agent', summary: 'Log indexer is now running', detail: 'idle → running: Indexing Protect motion events' },
-      { id: 'demo-ev-3', ts: new Date(now - 900000).toISOString(), kind: 'wan', summary: 'Harbor Point Clinic WAN uptime changed', detail: 'WAN uptime moved from 100% to 99.2%.' },
-      { id: 'demo-ev-4', ts: new Date(now - 1800000).toISOString(), kind: 'device', summary: 'Garage Camera is now DISCONNECTED', detail: 'Demo Home Lab: CONNECTED → DISCONNECTED' },
-      { id: 'demo-ev-5', ts: new Date(now - 3600000).toISOString(), kind: 'agent', summary: 'Weekly report finished (failed)', detail: 'running → failed: Last run failed health check' },
+      { id: 'demo-ev-1', ts: new Date(now - 120000).toISOString(), kind: 'tailnet', severity: 'crit', title: 'Maple MacBook is now offline', detail: 'Previously direct (online)' },
+      { id: 'demo-ev-2', ts: new Date(now - 300000).toISOString(), kind: 'agent', severity: 'ok', title: 'Log indexer is now running', detail: 'idle → running: Indexing Protect motion events' },
+      { id: 'demo-ev-3', ts: new Date(now - 900000).toISOString(), kind: 'wan', severity: 'warn', title: 'Harbor Point Clinic WAN uptime changed', detail: 'WAN uptime moved from 100% to 99.2%.' },
+      { id: 'demo-ev-4', ts: new Date(now - 1800000).toISOString(), kind: 'device', severity: 'crit', title: 'Garage Camera is now DISCONNECTED', detail: 'Demo Home Lab: CONNECTED → DISCONNECTED' },
+      { id: 'demo-ev-5', ts: new Date(now - 3600000).toISOString(), kind: 'agent', severity: 'crit', title: 'Weekly report finished (failed)', detail: 'running → failed: Last run failed health check' },
     ],
   };
 
@@ -284,19 +285,9 @@ function main() {
       demoMode: true,
       outboundTls: 'https',
     }),
-    topology: { nodes, links },
-    tailnet: {
-      configured: true,
-      ok: true,
-      available: true,
-      source: 'demo',
-      devices: tailnetDevices,
-    },
-    traffic: {
-      updatedAt: new Date(now).toISOString(),
-      sites: trafficSites,
-      devices: trafficDevices,
-    },
+    topology,
+    tailnet,
+    traffic,
     agents,
     activity,
     lmstudio: {

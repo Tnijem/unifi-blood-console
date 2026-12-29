@@ -14,10 +14,22 @@ const FAKE_HOST_LABELS = [
   'ion', 'jasper', 'keel', 'lumen', 'mesa', 'nova', 'orbit', 'prism',
 ];
 
+const FAKE_ISP_NAMES = [
+  'Example Fiber', 'Sample Broadband', 'Demo Cable Co.', 'Placeholder Telecom',
+  'Documentation ISP', 'Lab Uplink LLC',
+];
+
+const FAKE_MODEL_LABELS = [
+  'demo-model-a', 'demo-model-b', 'demo-model-c', 'demo-model-d',
+  'lab-llm-small', 'lab-llm-medium',
+];
+
 const NAME_KEYS = new Set([
-  'name', 'hostname', 'hostName', 'HostName', 'DNSName', 'desc', 'label',
+  'name', 'hostname', 'hostName', 'HostName', 'DNSName', 'dnsName', 'desc', 'label',
   'displayName', 'owner', 'user', 'username', 'note', 'summary', 'detail',
-  'isp', 'ispName',
+  'isp', 'ispName', 'account', 'accountName', 'accountLabel', 'ispAccount',
+  'orgName', 'organization', 'tailnet', 'tailnetName', 'domain', 'magicDnsSuffix',
+  'model', 'ownedBy', 'owned_by',
 ]);
 
 const IP_KEYS = new Set([
@@ -29,7 +41,20 @@ const MAC_KEYS = new Set(['mac', 'Mac', 'MAC', 'hwAddr', 'hardwareAddress']);
 
 const EMAIL_KEYS = new Set(['email', 'mail', 'ownerEmail', 'userEmail']);
 
-const HOST_KEYS = new Set(['hostname', 'HostName', 'DNSName']);
+const HOST_KEYS = new Set(['hostname', 'HostName', 'DNSName', 'dnsName']);
+
+const FREE_TEXT_KEYS = new Set([
+  'reason', 'error', 'message', 'failureReason', 'preview', 'baseUrl', 'url',
+  'href', 'cloudUrl', 'deepLink', 'source',
+]);
+
+const KNOWN_REAL_MARKERS = [
+  /\bMorpheus\b/gi,
+  /\bNeo\b/g,
+  /\bvoa-argus01\b/gi,
+  /\bvoa-billing01\b/gi,
+  /\bnijemtech(?:\.[a-z0-9.-]+)?\b/gi,
+];
 
 function fnv1a(str) {
   let h = 0x811c9dc5;
@@ -59,6 +84,10 @@ function looksLikeMac(s) {
 
 function looksLikeEmail(s) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+}
+
+function looksLikeFqdn(s) {
+  return /^(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/.test(s);
 }
 
 function isDocumentationIpv4(ip) {
@@ -119,6 +148,25 @@ function fakeHostname(original) {
   return fake;
 }
 
+function fakeIsp(original) {
+  const h = fnv1a('isp:' + original);
+  let fake = FAKE_ISP_NAMES[h % FAKE_ISP_NAMES.length];
+  if (fake === original) fake = FAKE_ISP_NAMES[(h + 1) % FAKE_ISP_NAMES.length];
+  return fake;
+}
+
+function fakeModel(original) {
+  const h = fnv1a('model:' + original);
+  let fake = FAKE_MODEL_LABELS[h % FAKE_MODEL_LABELS.length] + '-' + ((h % 90) + 10);
+  if (fake === original) fake = 'demo-model-x-' + ((h % 90) + 10);
+  return fake;
+}
+
+function fakeDomain(original) {
+  const h = fnv1a('domain:' + original.toLowerCase());
+  return 'tenant-' + ((h % 9000) + 1000) + '.example.ts.net';
+}
+
 function createMasker() {
   const memo = new Map();
 
@@ -154,6 +202,7 @@ function createMasker() {
     if (looksLikeEmail(s)) return maskEmail(s);
     if (looksLikeIpv4(s) || looksLikeIpv6(s)) return maskIp(s);
     if (looksLikeMac(s)) return maskMac(s);
+    if (looksLikeFqdn(s) || /\.ts\.net$/i.test(s)) return remember('host', s, fakeHostname);
     return remember('name', s, fakeName);
   }
 
@@ -163,11 +212,51 @@ function createMasker() {
     return remember('host', s, fakeHostname);
   }
 
+  function maskIsp(value) {
+    const s = String(value);
+    if (!s) return s;
+    return remember('isp', s, fakeIsp);
+  }
+
+  function maskModel(value) {
+    const s = String(value);
+    if (!s) return s;
+    return remember('model', s, fakeModel);
+  }
+
+  function maskCloudLinks(text) {
+    return String(text).replace(
+      /https?:\/\/(?:unifi\.)?ui\.com\/[^\s"'<>]*/gi,
+      'https://unifi.ui.com'
+    );
+  }
+
   function maskFreeText(text) {
     let out = String(text);
+    out = maskCloudLinks(out);
     out = out.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, (m) => remember('ip4', m, fakeIpv4));
     out = out.replace(/\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b/g, (m) => remember('mac', m, fakeMac));
     out = out.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, (m) => remember('email', m, fakeEmail));
+    out = out.replace(/\b(?:[a-zA-Z0-9-]+\.)+ts\.net\b/gi, (m) => remember('domain', m, fakeDomain));
+    out = out.replace(/\b(?:[a-zA-Z0-9-]+\.)*nijemtech(?:\.[a-zA-Z0-9-]+)+\b/gi, (m) => remember('domain', m, fakeDomain));
+    out = out.replace(/\bnijemtech\b/gi, 'examplecorp');
+    for (const re of KNOWN_REAL_MARKERS) {
+      out = out.replace(re, (m) => remember('name', m, fakeName));
+    }
+    out = out.replace(/\bhttps?:\/\/([^/\s"'<>]+)/gi, (full, hostport) => {
+      const host = hostport.replace(/:\d+$/, '');
+      const port = hostport.slice(host.length);
+      if (looksLikeIpv4(host) || looksLikeIpv6(host)) {
+        return full.replace(hostport, maskIp(host) + port);
+      }
+      if (host === 'localhost' || host === '127.0.0.1' || host === 'unifi.ui.com' || host === 'ui.com') {
+        return full;
+      }
+      if (looksLikeFqdn(host) || host.includes('.')) {
+        return full.replace(hostport, remember('host', host, fakeHostname) + port);
+      }
+      return full;
+    });
     return out;
   }
 
@@ -177,12 +266,16 @@ function createMasker() {
       if (key === 'addresses' || key === 'TailscaleIPs' || key === 'AllowedIPs') {
         return value.map((item) => (typeof item === 'string' ? maskIp(item) : maskNode(item)));
       }
-      return value.map((item) => maskNode(item, key));
+      return value.map((item) => maskValue(key, item));
     }
     if (typeof value === 'object') return maskObject(value);
     if (typeof value !== 'string' && typeof value !== 'number') return value;
 
     const s = String(value);
+    if (key === 'isp' || key === 'ispName' || key === 'accountLabel' || key === 'ispAccount') {
+      return maskIsp(s);
+    }
+    if (key === 'model' || key === 'ownedBy' || key === 'owned_by') return maskModel(s);
     if (EMAIL_KEYS.has(key) || looksLikeEmail(s)) return maskEmail(s);
     if (MAC_KEYS.has(key) || (key === 'id' && looksLikeMac(s))) return maskMac(s);
     if (IP_KEYS.has(key) || looksLikeIpv4(s) || looksLikeIpv6(s)) return maskIp(s);
@@ -195,6 +288,10 @@ function createMasker() {
   function maskObject(obj) {
     const out = Array.isArray(obj) ? [] : {};
     for (const [k, v] of Object.entries(obj)) {
+      if (k === 'id' && typeof v === 'string' && (v.includes('/') || /^lmstudio/i.test(v))) {
+        out[k] = maskModel(v);
+        continue;
+      }
       out[k] = maskValue(k, v);
     }
     return out;
@@ -208,18 +305,41 @@ function createMasker() {
     return node;
   }
 
-  return { maskPayload: maskNode, maskName, maskIp, maskMac, maskEmail, maskHost };
+  return {
+    maskPayload: maskNode,
+    maskName,
+    maskIp,
+    maskMac,
+    maskEmail,
+    maskHost,
+    maskFreeText,
+  };
 }
 
 function maskPayload(payload) {
   return createMasker().maskPayload(payload);
 }
 
+function deepMask(payload) {
+  return maskPayload(payload);
+}
+
+function containsKnownRealIdentifiers(value) {
+  const blob = typeof value === 'string' ? value : JSON.stringify(value);
+  return /\bMorpheus\b/.test(blob)
+    || /\bNeo\b/.test(blob)
+    || /voa-argus01/i.test(blob)
+    || /voa-billing01/i.test(blob)
+    || /nijemtech/i.test(blob);
+}
+
 module.exports = {
   maskPayload,
+  deepMask,
   createMasker,
   fnv1a,
   looksLikeIpv4,
   looksLikeMac,
   isDocumentationIpv4,
+  containsKnownRealIdentifiers,
 };

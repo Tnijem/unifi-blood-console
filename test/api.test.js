@@ -92,17 +92,28 @@ describe('API demo server', () => {
     const topology = JSON.parse((await request(port, 'GET', '/api/topology')).body);
     assert.ok(topology.nodes.length >= 8);
     assert.ok(topology.links.length >= 1);
-    assert.ok(['site', 'gateway', 'tailnet'].includes(topology.nodes[0].kind));
+    assert.ok(['site', 'gateway', 'tailnet', 'wan', 'internet'].includes(topology.nodes[0].kind));
+    assert.equal(topology.nodes.filter((n) => n.kind === 'gateway').length, 0);
 
     const tailnet = JSON.parse((await request(port, 'GET', '/api/tailnet')).body);
     const names = tailnet.devices.map((d) => d.name);
-    assert.ok(names.includes('Morpheus'));
-    assert.ok(names.includes('Neo'));
-    assert.ok(names.includes('voa-argus01'));
-    assert.ok(names.includes('voa-billing01'));
+    assert.ok(names.includes('Atlas Core'));
+    assert.ok(names.includes('Cipher Node'));
+    assert.ok(names.includes('harbor-monitor-01'));
+    assert.ok(names.includes('ledger-relay-01'));
+    assert.ok(!names.includes('Morpheus'));
+    assert.ok(!names.includes('Neo'));
+    assert.ok(!/nijemtech/i.test(JSON.stringify(tailnet)));
     for (const d of tailnet.devices) {
       assert.ok(['direct', 'relay', 'offline'].includes(d.connectionType));
     }
+    assert.ok(overview.sites.data.length >= 22);
+    assert.ok(overview.topology.nodes.some((n) => n.kind === 'wan' || n.id === 'wan-hub'));
+    assert.ok(!overview.topology.links.some((l) => {
+      const a = String(l.from || l.source || '');
+      const b = String(l.to || l.target || '');
+      return l.kind === 'tailnet' && (a.startsWith('site:') || b.startsWith('site:') || a.startsWith('gw:') || b.startsWith('gw:'));
+    }));
 
     const traffic = JSON.parse((await request(port, 'GET', '/api/traffic')).body);
     assert.ok(traffic.sites[0].series.length > 0);
@@ -110,6 +121,8 @@ describe('API demo server', () => {
 
     const agents = JSON.parse((await request(port, 'GET', '/api/agents')).body);
     assert.ok(agents.items.length >= 1);
+    assert.ok(agents.items.some((a) => (a.lastRunAt || a.lastRun) && (Array.isArray(a.history) || Array.isArray(a.recentRuns))));
+    assert.ok(agents.items.some((a) => a.status === 'failed' && a.failureReason));
 
     const activity = JSON.parse((await request(port, 'GET', '/api/activity')).body);
     assert.ok(activity.events.length >= 1);

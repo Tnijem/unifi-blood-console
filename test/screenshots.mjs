@@ -1,6 +1,7 @@
 /**
- * Capture acceptance screenshots for both skins at 1440 / 850 / 390,
+ * Capture acceptance screenshots for both skins at 1440 / 1024 / 850 / 390,
  * plus open modals at 390x664. Writes under docs/acceptance/.
+ * Also records page scroll heights into docs/acceptance/heights.json.
  */
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ const OUT = path.join(ROOT, 'docs', 'acceptance');
 const BASE = process.env.UNIFI_A11Y_BASE || 'http://127.0.0.1:8787';
 const CHROME = process.env.CHROME_PATH || '/usr/local/bin/google-chrome';
 
-const WIDTHS = [1440, 850, 390];
+const WIDTHS = [1440, 1024, 850, 390];
 const VIEWS = [
   { name: 'devices', click: '#tab-devices', wait: '#topology-map' },
   { name: 'agents', click: '#tab-agents', wait: '#agents-list' },
@@ -50,12 +51,20 @@ async function main() {
         await page.waitForSelector('#gauge-grid', { timeout: 30000 });
         await settle(page, 1200);
 
+        const heights = {};
         for (const view of VIEWS) {
           await page.click(view.click);
           await page.waitForSelector(view.wait, { timeout: 15000 }).catch(() => {});
           await settle(page, 900);
+          heights[view.name] = await page.evaluate(() => document.documentElement.scrollHeight);
+          const overflowX = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+          heights[view.name + '_overflowX'] = overflowX;
           await shot(page, `${skin}-${view.name}-${width}`);
         }
+        fs.writeFileSync(
+          path.join(OUT, `${skin}-heights-${width}.json`),
+          JSON.stringify({ skin, width, heights, capturedAt: new Date().toISOString() }, null, 2)
+        );
 
         // Empty / unavailable-ish: Agents table empty filter via search if present —
         // capture Protect scope (existing page) as "scope" state.

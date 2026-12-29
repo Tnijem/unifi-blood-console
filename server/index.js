@@ -5,8 +5,8 @@ const http = require('http');
 const path = require('path');
 const { URL } = require('url');
 const { loadConfig } = require('../collector/config');
-const { buildOverviewPayload, collectOnce } = require('../collector/collect');
-const { maskPayload } = require('../collector/mask');
+const { buildOverviewPayload, collectOnce, latestPath } = require('../collector/collect');
+const { maskPayload, containsKnownRealIdentifiers } = require('../collector/mask');
 const { listModels, runSpeedtest } = require('../collector/sources/lmstudio');
 const { writeAgents } = require('../collector/sources/agents');
 
@@ -131,7 +131,12 @@ async function refreshPayload(state, force) {
     if (cfg.demoMode) {
       payload = await buildOverviewPayload({ config: cfg, demo: true });
     } else {
-      payload = await collectOnce({ config: cfg, requests: state.requests });
+      const snap = readSnapshot(cfg);
+      if (!force && snap && !state.payload) {
+        payload = snap;
+      } else {
+        payload = await collectOnce({ config: cfg, requests: state.requests });
+      }
     }
     payload.runtime = Object.assign({}, payload.runtime, {
       requests: state.requests,
@@ -164,8 +169,18 @@ function withRuntime(state, payload, extraDemo) {
   return runtime;
 }
 
-function maybeMask(obj, mask) {
-  return mask ? maskPayload(obj) : obj;
+function readSnapshot(cfg) {
+  try {
+    return JSON.parse(fs.readFileSync(latestPath(cfg), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function maybeMask(obj, mask, envDemo) {
+  if (mask) return maskPayload(obj);
+  if (envDemo && containsKnownRealIdentifiers(obj)) return maskPayload(obj);
+  return obj;
 }
 
 function jsonHeaders(demo) {
@@ -182,80 +197,82 @@ function bearerToken(req) {
 
 async function handleApi(state, req, res, url, headOnly) {
   const cfg = state.cfg;
-  const mask = cfg.demoMode || requestWantsMask(req, url);
+  const requestMask = requestWantsMask(req, url);
+  const mask = cfg.demoMode || requestMask;
   const demoHeader = mask;
   const force = url.searchParams.get('refresh') === '1';
   const p = url.pathname;
+  const masked = (obj) => maybeMask(obj, requestMask || (cfg.demoMode && containsKnownRealIdentifiers(obj)), cfg.demoMode);
 
   if (p === '/api/runtime') {
     const payload = await refreshPayload(state, false);
     const runtime = withRuntime(state, payload, mask);
-    sendJson(res, 200, maybeMask(runtime, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(runtime), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
   if (p === '/api/overview') {
     const payload = await refreshPayload(state, force);
     const body = Object.assign({}, payload, { runtime: withRuntime(state, payload, mask) });
-    sendJson(res, 200, maybeMask(body, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(body), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
   if (p === '/api/sites') {
     const payload = await refreshPayload(state, force);
     const body = { sites: payload.sites, hosts: payload.hosts, runtime: withRuntime(state, payload, mask) };
-    sendJson(res, 200, maybeMask(body, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(body), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
   if (p === '/api/devices') {
     const payload = await refreshPayload(state, force);
     const body = { devices: payload.devices, runtime: withRuntime(state, payload, mask) };
-    sendJson(res, 200, maybeMask(body, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(body), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
   if (p === '/api/protect') {
     const payload = await refreshPayload(state, force);
     const body = Object.assign({}, payload.protect, { runtime: withRuntime(state, payload, mask) });
-    sendJson(res, 200, maybeMask(body, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(body), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
   if (p === '/api/access') {
     const payload = await refreshPayload(state, force);
     const body = { access: payload.access, runtime: withRuntime(state, payload, mask) };
-    sendJson(res, 200, maybeMask(body, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(body), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
   if (p === '/api/topology') {
     const payload = await refreshPayload(state, force);
-    sendJson(res, 200, maybeMask(payload.topology || { nodes: [], links: [] }, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(payload.topology || { nodes: [], links: [] }), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
   if (p === '/api/tailnet') {
     const payload = await refreshPayload(state, force);
-    sendJson(res, 200, maybeMask(payload.tailnet || { configured: false, ok: false, devices: [] }, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(payload.tailnet || { configured: false, ok: false, devices: [] }), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
   if (p === '/api/traffic') {
     const payload = await refreshPayload(state, force);
-    sendJson(res, 200, maybeMask(payload.traffic || { sites: [], devices: [] }, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(payload.traffic || { sites: [], devices: [] }), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
   if (p === '/api/agents') {
     const payload = await refreshPayload(state, force);
-    sendJson(res, 200, maybeMask(payload.agents || { items: [] }, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(payload.agents || { items: [] }), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
   if (p === '/api/activity') {
     const payload = await refreshPayload(state, force);
-    sendJson(res, 200, maybeMask(payload.activity || { events: [] }, mask && !cfg.demoMode), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(payload.activity || { events: [] }), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
@@ -263,15 +280,15 @@ async function handleApi(state, req, res, url, headOnly) {
     if (cfg.demoMode) {
       const payload = await refreshPayload(state, false);
       const body = payload.lmstudio || { configured: false, reason: 'LM Studio is not used in demo mode' };
-      sendJson(res, 200, body, jsonHeaders(true), headOnly);
+      sendJson(res, 200, masked(body), jsonHeaders(true), headOnly);
       return;
     }
     const body = await listModels(cfg);
-    sendJson(res, 200, maybeMask(body, mask), jsonHeaders(demoHeader), headOnly);
+    sendJson(res, 200, masked(body), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
-  sendJson(res, 404, { error: 'not found' }, jsonHeaders(demoHeader), headOnly);
+  sendJson(res, 404, masked({ error: 'not found' }), jsonHeaders(demoHeader), headOnly);
 }
 
 async function handlePost(state, req, res, url) {
@@ -287,7 +304,8 @@ async function handlePost(state, req, res, url) {
       sendJson(res, 400, { error: 'invalid JSON body' });
       return;
     }
-    if (cfg.demoMode) {
+    const requestMask = requestWantsMask(req, url);
+    if (cfg.demoMode || requestMask) {
       sendJson(res, 200, {
         configured: false,
         available: false,
@@ -374,7 +392,16 @@ function createServer(options) {
       sendJson(res, 404, { error: 'not found' }, {}, headOnly);
     } catch (err) {
       if (!res.headersSent) {
-        sendJson(res, 500, { error: 'internal error', reason: err && err.message ? err.message : 'error' });
+        let mask = false;
+        try {
+          const host = req.headers.host || '127.0.0.1';
+          const url = new URL(req.url || '/', 'http://' + host);
+          mask = state.cfg.demoMode || requestWantsMask(req, url);
+        } catch {
+          mask = !!state.cfg.demoMode;
+        }
+        const body = { error: 'internal error', reason: err && err.message ? err.message : 'error' };
+        sendJson(res, 500, mask ? maskPayload(body) : body);
       }
     }
   });

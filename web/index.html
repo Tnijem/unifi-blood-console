@@ -80,7 +80,6 @@
 
   <main id="main-content" class="container">
     <div id="view-devices" role="tabpanel" aria-labelledby="tab-devices">
-      <!-- Hero Clickable 240-deg Radial Gauges -->
       <section aria-labelledby="lbl-telemetry">
         <div class="section-head">
           <h2 id="lbl-telemetry" class="section-label">
@@ -91,7 +90,18 @@
         <div class="gauge-grid" id="gauge-grid"></div>
       </section>
 
-      <!-- Site Manager Fleet -->
+      <!-- Topology sits under gauges so it appears in the first 1440×900 screen -->
+      <section id="section-topology" aria-labelledby="lbl-topology">
+        <div class="section-head">
+          <h2 id="lbl-topology" class="section-label">
+            FLEET TOPOLOGY
+            <span class="section-sub" id="topology-summary-sub">WAN and tailnet paths</span>
+          </h2>
+        </div>
+        <div class="topology-map" id="topology-map" role="group" aria-label="Animated fleet topology map"></div>
+      </section>
+
+      <!-- Compact site cards include gateway status + traffic sparkline -->
       <section id="section-sites" aria-labelledby="lbl-sites">
         <div class="section-head">
           <h2 id="lbl-sites" class="section-label">
@@ -107,10 +117,10 @@
             </div>
           </div>
         </div>
+        <p class="honest-note feed-note" id="gateway-metrics-note" hidden></p>
         <div id="sites-container"></div>
       </section>
 
-      <!-- Home Protect & Access -->
       <section id="section-protect" aria-labelledby="lbl-protect">
         <div class="section-head">
           <h2 id="lbl-protect" class="section-label">
@@ -124,45 +134,21 @@
         <div class="pa-grid" id="pa-grid"></div>
       </section>
 
-      <!-- Homelab topology -->
-      <section id="section-topology" aria-labelledby="lbl-topology">
-        <div class="section-head">
-          <h2 id="lbl-topology" class="section-label">
-            FLEET TOPOLOGY
-            <span class="section-sub" id="topology-summary-sub">WAN and tailnet paths</span>
-          </h2>
-        </div>
-        <div class="topology-map" id="topology-map" role="group" aria-label="Animated fleet topology map"></div>
-      </section>
-
-      <!-- Tailnet hosts + UniFi gateways -->
       <section id="section-hosts" aria-labelledby="lbl-hosts">
         <div class="section-head">
           <h2 id="lbl-hosts" class="section-label">
-            HOSTS &amp; GATEWAYS
+            TAILNET HOSTS
             <span class="section-sub" id="hosts-summary-sub"></span>
           </h2>
           <div class="section-controls">
-            <label for="device-search-input" class="skip-link">Search hosts and gateways</label>
+            <label for="device-search-input" class="skip-link">Search tailnet hosts</label>
             <input type="search" id="device-search-input" class="input" placeholder="Search hosts…" style="width: 180px;" />
-            <div class="filter-chips" id="device-filter-chips" role="group" aria-label="Filter by host type"></div>
+            <div class="filter-chips" id="device-filter-chips" role="group" aria-label="Filter by connection"></div>
           </div>
         </div>
         <div class="device-card-grid" id="device-card-grid"></div>
       </section>
 
-      <!-- Live traffic sparklines -->
-      <section id="section-traffic" aria-labelledby="lbl-traffic">
-        <div class="section-head">
-          <h2 id="lbl-traffic" class="section-label">
-            LIVE TRAFFIC
-            <span class="section-sub" id="traffic-summary-sub">Sent and received by site and tailnet device</span>
-          </h2>
-        </div>
-        <div class="traffic-grid" id="traffic-grid"></div>
-      </section>
-
-      <!-- Local model speed test -->
       <section id="section-lmstudio" aria-labelledby="lbl-lmstudio">
         <div class="section-head">
           <h2 id="lbl-lmstudio" class="section-label">
@@ -182,11 +168,12 @@
         </h2>
         <div class="section-controls">
           <div class="seg-group" id="agents-view-switch">
-            <button type="button" class="seg-btn active" data-agents-view="list" aria-pressed="true">List</button>
+            <button type="button" class="seg-btn active" data-agents-view="list" aria-pressed="true">Cards</button>
             <button type="button" class="seg-btn" data-agents-view="table" aria-pressed="false">Table</button>
           </div>
         </div>
       </div>
+      <div class="agents-summary" id="agents-summary" aria-live="polite"></div>
       <div class="agents-list" id="agents-list"></div>
       <div class="table-shell" id="agents-table-shell" hidden>
         <div class="table-scroll" id="agents-table-scroll"></div>
@@ -200,6 +187,7 @@
           <span class="section-sub" id="activity-summary-sub">Chronological events</span>
         </h2>
       </div>
+      <div class="activity-summary" id="activity-summary" aria-live="polite"></div>
       <ol class="activity-timeline" id="activity-timeline"></ol>
     </section>
   </main>
@@ -262,6 +250,7 @@
 
   <div class="cell-popover" id="cell-popover" role="tooltip" hidden></div>
 
+  <script src="/assets/topology-layout.js"></script>
   <script src="/assets/app.js"></script>
 </body>
 </html>

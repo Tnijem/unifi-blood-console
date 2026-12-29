@@ -356,6 +356,11 @@
   }
 
   function cloudLinkHtml(href, label, extraClass, title) {
+    if (isDemoMode()) {
+      return '<span class="cloud-link cloud-link-disabled' + (extraClass ? ' ' + extraClass : '') + '"' +
+        ' title="' + esc(title || 'UniFi console links are disabled in demo mode') + '" aria-disabled="true">' +
+        esc(label) + ' <span aria-hidden="true">·</span></span>';
+    }
     return '<a class="cloud-link' + (extraClass ? ' ' + extraClass : '') + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer"' +
       (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(label) + ' <span aria-hidden="true">↗</span>' +
       '<span class="skip-link"> (opens in a new tab)</span></a>';
@@ -666,6 +671,30 @@
       demoToggle.removeAttribute('aria-label');
       demoToggle.textContent = label;
     }
+    const smLink = $('site-manager-cloud-link');
+    if (smLink) {
+      if (demoOn) {
+        if (smLink.tagName === 'A') {
+          const span = document.createElement('span');
+          span.id = 'site-manager-cloud-link';
+          span.className = 'cloud-link cloud-link-top cloud-link-disabled';
+          span.setAttribute('aria-disabled', 'true');
+          span.title = 'UniFi console links are disabled in demo mode';
+          span.textContent = 'Open in UniFi ·';
+          smLink.replaceWith(span);
+        }
+      } else if (smLink.tagName !== 'A') {
+        const a = document.createElement('a');
+        a.id = 'site-manager-cloud-link';
+        a.className = 'cloud-link cloud-link-top';
+        a.href = UNIFI_CLOUD;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.title = 'Open UniFi Site Manager';
+        a.innerHTML = 'Open in UniFi <span aria-hidden="true">↗</span><span class="skip-link"> (opens in a new tab)</span>';
+        smLink.replaceWith(a);
+      }
+    }
     const upd = $('updated-text');
     if (upd) {
       upd.textContent = 'Updated ' + fmtTimeET(rt.lastPollEpoch);
@@ -823,12 +852,33 @@
     );
   }
 
+  function siteTrafficFor(site) {
+    const traffic = state.homelab.traffic || {};
+    const list = asArray(traffic.sites);
+    const hit = list.find((t) => t.id === site.id || t.id === site.siteId || t.name === site.name || ('site:' + t.id) === ('site:' + site.id));
+    if (!hit) return null;
+    const series = asArray(hit.series);
+    return {
+      sent: numOrNull(hit.sentTotal ?? hit.sentBytes ?? hit.txTotal) || 0,
+      recv: numOrNull(hit.recvTotal ?? hit.receivedBytes ?? hit.rxTotal) || 0,
+      rx: series.map((p) => Number(p.rx ?? p.received ?? 0) || 0),
+      tx: series.map((p) => Number(p.tx ?? p.sent ?? 0) || 0),
+      available: hit.available !== false,
+      reason: hit.reason || ''
+    };
+  }
+
   function renderSites() {
     const list = filteredSites();
     const totalClients = state.model.sites.reduce((a, s) => a + s.clients, 0);
     const sub = $('sites-summary-sub');
     if (sub) {
-      sub.textContent = state.model.sites.length + ' sites · ' + state.model.devices.length + ' devices · ' + totalClients + ' active clients';
+      sub.textContent = state.model.sites.length + ' sites · ' + state.model.devices.length + ' devices · ' + totalClients + ' clients · problem sites first';
+    }
+    const note = $('gateway-metrics-note');
+    if (note) {
+      note.hidden = false;
+      note.textContent = 'Gateway CPU, RAM, and storage are not reported on the Site Manager feed. Metrics appear on Tailnet host cards when Tailscale provides them.';
     }
 
     const container = $('sites-container');
@@ -838,56 +888,44 @@
     }
 
     if (state.siteView === 'cards') {
-      container.innerHTML = '<div class="site-grid">' + list.map((s) => {
+      container.innerHTML = '<div class="site-grid site-grid-compact">' + list.map((s) => {
         const wanText = s.wanUptime !== null ? fmtPct(s.wanUptime) : 'No WAN';
+        const tr = siteTrafficFor(s);
+        const spark = tr && tr.available !== false
+          ? sparklineSvg(tr.rx.length ? tr.rx : [0], tr.tx.length ? tr.tx : [0])
+          : '<div class="metric-unavailable compact">Traffic series unavailable</div>';
+        const totals = tr
+          ? ('↓ ' + fmtBytesLong(tr.recv) + ' · ↑ ' + fmtBytesLong(tr.sent))
+          : 'Traffic n/a';
         return (
-          '<article class="site-card" data-site-id="' + esc(s.id) + '">' +
+          '<article class="site-card site-card-compact" data-site-id="' + esc(s.id) + '">' +
             '<div class="site-card-head">' +
               '<button type="button" class="site-name-btn" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
                 '<span class="site-name">' + esc(s.name) + '</span>' +
-                '<span class="site-hw">' + esc(s.hardware) + '</span>' +
+                '<span class="site-hw">' + esc(s.hardware) + ' · ' + esc(s.isp) + '</span>' +
               '</button>' +
               statusMeta(s.sev, s.status) +
             '</div>' +
-
-            '<div class="kpi-strip">' +
+            '<div class="kpi-strip kpi-strip-compact">' +
               '<button type="button" class="kpi-cell" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
-                '<span class="kpi-cell-lbl">Devices</span>' +
-                '<span class="kpi-cell-val">' + s.onlineDevice + '/' + s.totalDevice + '</span>' +
-              '</button>' +
+                '<span class="kpi-cell-lbl">Dev</span><span class="kpi-cell-val">' + s.onlineDevice + '/' + s.totalDevice + '</span></button>' +
               '<button type="button" class="kpi-cell" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
-                '<span class="kpi-cell-lbl">Clients</span>' +
-                '<span class="kpi-cell-val">' + s.clients + '</span>' +
-              '</button>' +
+                '<span class="kpi-cell-lbl">Cli</span><span class="kpi-cell-val">' + s.clients + '</span></button>' +
               '<button type="button" class="kpi-cell" data-action="site-updates" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
-                '<span class="kpi-cell-lbl">Updates</span>' +
-                '<span class="kpi-cell-val" style="color:' + (s.pendingUpdates > 0 ? 'var(--status-warn)' : 'var(--text-primary)') + '">' + s.pendingUpdates + '</span>' +
-              '</button>' +
+                '<span class="kpi-cell-lbl">Upd</span><span class="kpi-cell-val">' + s.pendingUpdates + '</span></button>' +
               '<button type="button" class="kpi-cell" data-action="site-wan" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
-                '<span class="kpi-cell-lbl">WAN Up</span>' +
-                '<span class="kpi-cell-val">' + esc(wanText) + '</span>' +
-              '</button>' +
+                '<span class="kpi-cell-lbl">WAN</span><span class="kpi-cell-val">' + esc(wanText) + '</span></button>' +
             '</div>' +
-
-            '<div class="wan-block">' +
-              '<div class="wan-head">' +
-                '<span>WAN UPTIME (REPORTED)</span>' +
-                '<span class="mono">' + esc(wanText) + (s.wanCount > 1 ? ' · Dual WAN' : '') + '</span>' +
-              '</div>' +
-              '<button type="button" class="wan-bar-btn" data-action="site-wan" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '" ' +
-                'data-wan-tip="' + esc(s.name + ' · ' + s.isp + ' · Reported WAN uptime ' + wanText) + '" ' +
-                'aria-label="Inspect WAN and devices for ' + esc(s.name) + '">' +
-                wanSegmentsHtml(s) +
-              '</button>' +
+            '<div class="site-spark">' +
+              '<div class="spark-head"><span class="spark-title">Traffic</span><span class="spark-totals">' + esc(totals) + '</span></div>' +
+              spark +
             '</div>' +
-
             '<div class="site-footer">' +
-              '<span class="site-isp" title="' + esc(s.isp + ' · ' + s.wanIp) + '">' + esc(s.isp) + ' · ' + esc(s.wanIp) + '</span>' +
+              '<span class="site-isp" title="' + esc(s.isp + ' · ' + s.wanIp) + '">' + esc(s.wanIp) + '</span>' +
               '<div class="site-links">' +
                 (s.protectCount > 0 ? '<button type="button" class="link-chip" data-action="site-protect" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' + s.protectCount + ' Protect</button>' : '') +
                 (s.accessCount > 0 ? '<button type="button" class="link-chip" data-action="site-access" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' + s.accessCount + ' Access</button>' : '') +
-                ((s.protectCount > 0 || s.accessCount > 0) ? '<span class="site-link-sep" aria-hidden="true">·</span>' : '') +
-                '<button type="button" class="link-chip" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">Inspect ↗</button>' +
+                '<button type="button" class="link-chip" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">Inspect</button>' +
               '</div>' +
             '</div>' +
           '</article>'
@@ -900,28 +938,14 @@
           const hostId = el.getAttribute('data-host');
           const name = el.getAttribute('data-name') || 'Site';
           const devs = state.model.devices.filter((d) => d.hostId === hostId);
-          if (action === 'site-updates') {
-            openDevicesModal(name + ' — Firmware & Devices', 'Site Manager · ' + name, devs, 'warn');
-          } else if (action === 'site-protect') {
-            openDevicesModal(name + ' — Protect Devices', 'Site Manager · ' + name, devs.filter((d) => d.productLine === 'protect'));
-          } else if (action === 'site-access') {
-            openDevicesModal(name + ' — Access Devices', 'Site Manager · ' + name, devs.filter((d) => d.productLine === 'access'));
-          } else if (action === 'site-wan') {
-            openSitesModal(name + ' — WAN & Site Telemetry', 'Site Manager · ' + name, hostId);
-          } else {
-            openDevicesModal(name + ' — Managed Devices', 'Site Manager · ' + name, devs);
-          }
+          if (action === 'site-updates') openDevicesModal(name + ' — Firmware & Devices', 'Site Manager · ' + name, devs, 'warn');
+          else if (action === 'site-protect') openDevicesModal(name + ' — Protect Devices', 'Site Manager · ' + name, devs.filter((d) => d.productLine === 'protect'));
+          else if (action === 'site-access') openDevicesModal(name + ' — Access Devices', 'Site Manager · ' + name, devs.filter((d) => d.productLine === 'access'));
+          else if (action === 'site-wan') openSitesModal(name + ' — WAN & Site Telemetry', 'Site Manager · ' + name, hostId);
+          else openDevicesModal(name + ' — Managed Devices', 'Site Manager · ' + name, devs);
         });
       });
-
-      // WAN hover popover
-      container.querySelectorAll('[data-wan-tip]').forEach((el) => {
-        el.addEventListener('mouseenter', (ev) => showPopover(ev, el.getAttribute('data-wan-tip') + ' · Click to inspect'));
-        el.addEventListener('mousemove', movePopover);
-        el.addEventListener('mouseleave', hidePopover);
-      });
     } else {
-      // Shared table view for sites
       const cols = [
         { key: 'name', label: 'Site', width: 220 },
         { key: 'status', label: 'Status', width: 130, render: (r) => statusMeta(r.sev, r.status) },
@@ -939,16 +963,11 @@
         rows: sorted,
         sort: state.siteTableSort,
         colWidths: state.siteColWidths,
-        density: 'comfy',
-        onSort: (key) => {
-          state.siteTableSort = toggleSort(state.siteTableSort, key);
-          renderSites();
-        },
+        density: 'compact',
+        onSort: (key) => { state.siteTableSort = toggleSort(state.siteTableSort, key); renderSites(); },
         onResize: (key, w) => { state.siteColWidths[key] = w; },
-        onRowClick: (row) => {
-          const devs = state.model.devices.filter((d) => d.hostId === row.hostId);
-          openDevicesModal(row.name + ' — Managed Devices', 'Site Manager · ' + row.name, devs);
-        }
+        onRowClick: (row) => openSitesModal(row.name, 'Site Manager · ' + row.name, row.hostId),
+        selectedId: null
       });
     }
   }
@@ -1992,17 +2011,16 @@
 
   function synthesizeTopology() {
     const sites = (state.model && state.model.sites) || [];
-    const tailDevs = asArray(state.homelab.tailnet && state.homelab.tailnet.devices);
-    if (!sites.length && !tailDevs.length) return null;
-    const nodes = [{ id: 'wan-hub', name: 'WAN', kind: 'wan', status: 'online', online: true }];
+    const nodes = [{ id: 'wan-hub', name: 'Internet', kind: 'wan', status: 'online', online: true }];
     const links = [];
     sites.forEach((s) => {
+      const offline = s.sev === 'crit';
       nodes.push({
         id: 'site:' + s.id,
         name: s.name,
         kind: 'site',
-        status: s.sev === 'crit' ? 'offline' : 'online',
-        online: s.sev !== 'crit',
+        status: offline ? 'offline' : 'online',
+        online: !offline,
         hostId: s.hostId,
         site: s.name,
         sev: s.sev
@@ -2012,129 +2030,54 @@
         source: 'wan-hub',
         target: 'site:' + s.id,
         kind: 'wan',
-        bytesPerSec: Math.max(12000, (s.clients || 1) * 18000),
-        status: s.sev === 'crit' ? 'offline' : 'up'
+        bytesPerSec: Math.max(8000, (s.clients || 1) * 12000),
+        status: offline ? 'offline' : 'up'
       });
     });
-    tailDevs.forEach((d, i) => {
-      const id = 'tail:' + (d.id || d.name || i);
-      const online = d.online !== false && String(d.connectionType || d.connection || '').toLowerCase() !== 'offline';
-      nodes.push({
-        id,
-        name: d.name || d.hostname || 'Tailnet host',
-        kind: 'tailnet',
-        status: online ? 'online' : 'offline',
-        online,
-        site: d.site || 'Tailnet'
+    const tailDevs = asArray(state.homelab.tailnet && state.homelab.tailnet.devices);
+    if (tailDevs.length) {
+      nodes.push({ id: 'tailnet-hub', name: 'Tailnet', kind: 'tailnet', status: 'online', online: true });
+      tailDevs.forEach((d, i) => {
+        const id = 'peer:' + (d.id || d.name || i);
+        const online = d.online !== false && String(d.connectionType || '').toLowerCase() !== 'offline';
+        nodes.push({
+          id,
+          name: d.name || d.hostname || 'Tailnet host',
+          kind: 'tailnet',
+          status: online ? 'online' : 'offline',
+          online,
+          site: 'Tailnet'
+        });
+        links.push({
+          id: 'tn:' + id,
+          source: 'tailnet-hub',
+          target: id,
+          kind: 'tailnet',
+          bytesPerSec: Number(d.bytesPerSec || 8000) || 8000,
+          status: online ? 'up' : 'offline'
+        });
       });
-      const anchor = sites[i % Math.max(sites.length, 1)];
-      links.push({
-        id: 'tn:' + id,
-        source: anchor ? ('site:' + anchor.id) : 'wan-hub',
-        target: id,
-        kind: 'tailnet',
-        bytesPerSec: Number(d.bytesPerSec || d.rxBytesPerSec || 8000) || 8000,
-        status: online ? 'up' : 'offline'
-      });
-    });
+    }
     return { nodes, links, synthesized: true };
   }
 
+  function isMobileTopology() {
+    try { return window.matchMedia('(max-width: 640px)').matches; } catch (e) { return window.innerWidth <= 640; }
+  }
+
   function layoutTopology(nodes) {
-    const w = 1000;
-    const h = 620;
-    const cx = w / 2;
-    const cy = h / 2 + 6;
-    const placed = {};
-    const hub = nodes.find((n) => n.id === 'tailnet-hub' || n.id === 'wan-hub' || String(n.kind || '').toLowerCase() === 'wan')
-      || { id: '__hub', name: 'WAN', kind: 'wan' };
-    const sites = nodes.filter((n) => String(n.kind || n.type || '').toLowerCase() === 'site');
-    const gateways = nodes.filter((n) => {
-      const k = String(n.kind || n.type || '').toLowerCase();
-      return k === 'gateway' || k === 'console';
-    });
-    const tails = nodes.filter((n) => {
-      if (n.id === hub.id) return false;
-      const k = String(n.kind || n.type || '').toLowerCase();
-      return k === 'tailnet' || k === 'host' || k === 'peer';
-    });
-    const rest = nodes.filter((n) => n.id !== hub.id && !sites.includes(n) && !gateways.includes(n) && !tails.includes(n));
-    placed[hub.id] = { x: cx, y: cy, node: hub };
-
-    function ring(list, radius, yScale) {
-      list.forEach((n, i) => {
-        const a = (-Math.PI / 2) + (i / Math.max(list.length, 1)) * Math.PI * 2;
-        placed[n.id] = {
-          x: cx + Math.cos(a) * radius,
-          y: cy + Math.sin(a) * radius * (yScale || 0.72),
-          node: n
-        };
-      });
+    const api = window.UniFiTopology;
+    if (!api || !api.layoutTopology) {
+      return { placed: {}, width: 1000, height: 420, mode: 'desktop', boxes: [] };
     }
-    if (sites.length > 12) {
-      const mid = Math.ceil(sites.length / 2);
-      ring(sites.slice(0, mid), 128, 0.76);
-      ring(sites.slice(mid), 198, 0.78);
-    } else {
-      ring(sites.length ? sites : rest, Math.min(176, 96 + sites.length * 7), 0.8);
-    }
-    ring(gateways, Math.min(210, 120 + gateways.length * 4), 0.8);
-    ring(tails, Math.min(268, 176 + tails.length * 8), 0.86);
-    if (!sites.length && rest.length) ring(rest, 120, 0.74);
-    nodes.forEach((n) => {
-      if (!placed[n.id]) {
-        placed[n.id] = { x: cx, y: cy, node: n };
-      }
-      if (Number.isFinite(n.x) && Number.isFinite(n.y)) {
-        placed[n.id].x = n.x;
-        placed[n.id].y = n.y;
-      }
+    return api.layoutTopology(nodes, {
+      mobile: isMobileTopology(),
+      ensureSites: (state.model && state.model.sites) || []
     });
-    return { placed, width: w, height: h, hubId: hub.id };
-  }
-
-  function stopTopologyMotion() {
-    topoMotion.running = false;
-    if (topoMotion.raf) cancelAnimationFrame(topoMotion.raf);
-    topoMotion.raf = 0;
-  }
-
-  function startTopologyMotion() {
-    stopTopologyMotion();
-    if (state.view !== 'devices') return;
-    if (prefersReducedMotion() || document.hidden) return;
-    const svg = document.querySelector('#topology-map .topology-svg');
-    if (!svg || !topoMotion.packets.length) return;
-    topoMotion.running = true;
-    let last = performance.now();
-    const tick = (now) => {
-      if (!topoMotion.running || document.hidden || state.view !== 'devices') {
-        stopTopologyMotion();
-        return;
-      }
-      const dt = Math.min(48, now - last) / 1000;
-      last = now;
-      topoMotion.packets.forEach((p) => {
-        p.t = (p.t + p.speed * dt) % 1;
-        const link = topoMotion.links[p.linkIdx];
-        if (!link) return;
-        const x = link.x1 + (link.x2 - link.x1) * p.t;
-        const y = link.y1 + (link.y2 - link.y1) * p.t;
-        p.el.setAttribute('cx', x.toFixed(1));
-        p.el.setAttribute('cy', y.toFixed(1));
-      });
-      topoMotion.raf = requestAnimationFrame(tick);
-    };
-    topoMotion.raf = requestAnimationFrame(tick);
-  }
-
-  function topologyGraph() {
-    const raw = state.homelab.topology;
-    if (raw && asArray(raw.nodes).length) return raw;
-    return synthesizeTopology();
   }
 
   function collapseGatewayHops(nodes, links) {
+    // Prefer site↔WAN and peer↔tailnet. Drop gateway-only hops when a site exists.
     const gwToSite = {};
     links.forEach((l) => {
       const srcGw = String(l.source).indexOf('gw:') === 0;
@@ -2145,8 +2088,8 @@
       if (dstGw && srcSite) gwToSite[l.target] = l.source;
     });
     if (!Object.keys(gwToSite).length) return { nodes, links };
-    const hub = nodes.find((n) => n.id === 'tailnet-hub' || n.id === 'wan-hub' || n.kind === 'wan');
-    const hubId = hub ? hub.id : '';
+    const wan = nodes.find((n) => n.id === 'wan-hub' || n.kind === 'wan' || n.kind === 'internet');
+    const wanId = wan ? wan.id : 'wan-hub';
     const keep = nodes.filter((n) => n.kind !== 'gateway');
     const remap = (id) => gwToSite[id] || id;
     const out = [];
@@ -2154,15 +2097,18 @@
     links.forEach((l) => {
       let source = remap(l.source);
       let target = remap(l.target);
-      if (l.kind.indexOf('wan') >= 0 && hubId && (String(l.source).indexOf('gw:') === 0 || String(l.target).indexOf('gw:') === 0)) {
-        const siteEnd = String(l.source).indexOf('site:') === 0 ? l.source : (String(l.target).indexOf('site:') === 0 ? l.target : '');
+      const kind = String(l.kind || '');
+      if (kind.indexOf('tail') >= 0) {
+        // Keep tailnet links as-is after remap (never invent site↔tailnet)
+      } else if (kind.indexOf('wan') >= 0 || String(l.source).indexOf('gw:') === 0 || String(l.target).indexOf('gw:') === 0) {
+        const siteEnd = String(source).indexOf('site:') === 0 ? source : (String(target).indexOf('site:') === 0 ? target : '');
         if (siteEnd) {
-          source = hubId;
+          source = wanId;
           target = siteEnd;
         }
       }
       if (!source || !target || source === target) return;
-      const key = source + '>' + target + '>' + l.kind;
+      const key = source + '>' + target + '>' + kind;
       if (seen.has(key)) return;
       seen.add(key);
       out.push(Object.assign({}, l, { source, target }));
@@ -2178,7 +2124,10 @@
     topoMotion.packets = [];
     topoMotion.links = [];
 
-    const graph = topologyGraph();
+    let graph = topologyGraph();
+    if ((!graph || !asArray(graph.nodes).length) && (state.model.sites || []).length) {
+      graph = synthesizeTopology();
+    }
     if (!graph || !asArray(graph.nodes).length) {
       host.removeAttribute('role');
       host.innerHTML = '<div class="panel-empty"><strong>Topology unavailable</strong>' +
@@ -2196,8 +2145,31 @@
       online: nodeOnline(n),
       hostId: n.hostId || n.siteId || '',
       site: n.site || n.label || n.name,
-      raw: n
+      raw: n,
+      sev: n.sev
     }));
+    // Never silently drop Site Manager sites — merge any missing ones.
+    const siteIds = new Set(nodes.filter((n) => n.kind === 'site').map((n) => n.id));
+    (state.model.sites || []).forEach((s) => {
+      const id = 'site:' + s.id;
+      if (siteIds.has(id)) return;
+      siteIds.add(id);
+      nodes.push({
+        id,
+        name: s.name,
+        kind: 'site',
+        status: s.sev === 'crit' ? 'offline' : 'online',
+        online: s.sev !== 'crit',
+        hostId: s.hostId,
+        site: s.name,
+        sev: s.sev,
+        raw: s
+      });
+    });
+    if (!nodes.some((n) => n.id === 'wan-hub' || n.kind === 'wan' || n.kind === 'internet')) {
+      nodes.unshift({ id: 'wan-hub', name: 'Internet', kind: 'wan', status: 'online', online: true, raw: {} });
+    }
+
     let links = asArray(graph.links).map((l, i) => ({
       id: String(l.id || ('link-' + i)),
       source: String(l.source || l.from || l.a || ''),
@@ -2206,16 +2178,48 @@
       bytesPerSec: numOrNull(l.bytesPerSec ?? l.bps ?? l.rate) || 0,
       status: String(l.status || 'up').toLowerCase()
     }));
+    // Ensure every site has a WAN link
+    const wanId = (nodes.find((n) => n.id === 'wan-hub' || n.kind === 'wan' || n.kind === 'internet') || {}).id || 'wan-hub';
+    const linkedSites = new Set();
+    links.forEach((l) => {
+      if (String(l.source).indexOf('site:') === 0) linkedSites.add(l.source);
+      if (String(l.target).indexOf('site:') === 0) linkedSites.add(l.target);
+    });
+    nodes.filter((n) => n.kind === 'site').forEach((n) => {
+      if (linkedSites.has(n.id)) return;
+      links.push({
+        id: 'wan-auto:' + n.id,
+        source: wanId,
+        target: n.id,
+        kind: 'wan',
+        bytesPerSec: 8000,
+        status: n.online ? 'up' : 'offline'
+      });
+    });
+
     const collapsed = collapseGatewayHops(nodes, links);
     nodes = collapsed.nodes;
-    links = collapsed.links;
+    links = collapsed.links.filter((l) => {
+      // Drop dishonest site↔tailnet links (sites are not on the tailnet unless Tailscale says so)
+      const a = nodes.find((n) => n.id === l.source);
+      const b = nodes.find((n) => n.id === l.target);
+      if (!a || !b) return false;
+      if (l.kind.indexOf('tail') >= 0) {
+        const siteEnd = a.kind === 'site' || b.kind === 'site';
+        const tnEnd = a.id === 'tailnet-hub' || b.id === 'tailnet-hub' || a.kind === 'tailnet' || b.kind === 'tailnet' || a.kind === 'peer' || b.kind === 'peer';
+        if (siteEnd && !(a.id === 'tailnet-hub' || b.id === 'tailnet-hub')) return false;
+        if (siteEnd && tnEnd && (a.kind === 'site' || b.kind === 'site')) return false;
+      }
+      return true;
+    });
     const idSet = new Set(nodes.map((n) => n.id));
     links = links.filter((l) => idSet.has(l.source) && idSet.has(l.target));
 
     const layout = layoutTopology(nodes);
+    state.homelab._topoLayout = layout;
     const reduced = prefersReducedMotion();
     const parts = [];
-    parts.push('<svg class="topology-svg" viewBox="0 0 ' + layout.width + ' ' + layout.height + '" role="group" aria-label="Fleet topology">');
+    parts.push('<svg class="topology-svg" viewBox="0 0 ' + layout.width + ' ' + layout.height + '" role="group" aria-label="Fleet topology" preserveAspectRatio="xMidYMid meet">');
     links.forEach((l, idx) => {
       const a = layout.placed[l.source];
       const b = layout.placed[l.target];
@@ -2225,64 +2229,62 @@
       const linkDown = l.status === 'offline' || l.status === 'down' || l.status === 'disconnected';
       const offline = linkDown || (srcNode && !srcNode.online) || (dstNode && !dstNode.online);
       const cls = 'topology-link ' + (l.kind.indexOf('tail') >= 0 ? 'tailnet' : 'wan') + (offline ? ' offline' : '');
-      parts.push('<path class="' + cls + '" d="M ' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + ' L ' + b.x.toFixed(1) + ' ' + b.y.toFixed(1) + '" />');
-      topoMotion.links[idx] = { x1: a.x, y1: a.y, x2: b.x, y2: b.y, offline, bytesPerSec: l.bytesPerSec, kind: l.kind };
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2 + (layout.mode === 'mobile' ? 0 : ((idx % 2) ? 18 : -18));
+      const d = layout.mode === 'mobile'
+        ? ('M ' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + ' L ' + b.x.toFixed(1) + ' ' + b.y.toFixed(1))
+        : ('M ' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + ' Q ' + mx.toFixed(1) + ' ' + my.toFixed(1) + ' ' + b.x.toFixed(1) + ' ' + b.y.toFixed(1));
+      parts.push('<path class="' + cls + '" d="' + d + '" />');
+      topoMotion.links[idx] = { x1: a.x, y1: a.y, x2: b.x, y2: b.y, offline, bytesPerSec: l.bytesPerSec, kind: l.kind, mx, my };
     });
     if (!reduced) {
       links.forEach((l, idx) => {
         const meta = topoMotion.links[idx];
         if (!meta || meta.offline) return;
-        const density = Math.max(1, Math.min(5, Math.round((l.bytesPerSec || 8000) / 40000) + 1));
-        const speed = Math.max(0.08, Math.min(0.55, (l.bytesPerSec || 8000) / 180000));
+        const density = Math.max(1, Math.min(4, Math.round((l.bytesPerSec || 8000) / 50000) + 1));
         for (let i = 0; i < density; i++) {
-          parts.push('<circle class="topology-packet' + (l.kind.indexOf('tail') >= 0 ? ' tailnet' : '') + '" r="3.2" cx="' + meta.x1 + '" cy="' + meta.y1 + '" />');
+          parts.push('<circle class="topology-packet' + (l.kind.indexOf('tail') >= 0 ? ' tailnet' : '') + '" r="3" cx="' + meta.x1 + '" cy="' + meta.y1 + '" />');
         }
       });
     }
     nodes.forEach((n) => {
       const p = layout.placed[n.id];
       if (!p) return;
-      const sev = n.online ? nodeSev(n.raw) : 'crit';
-      const hub = n.kind === 'wan' || n.id === layout.hubId || n.id === 'tailnet-hub';
-      const showLabel = hub || n.kind !== 'gateway' || nodes.length <= 16;
-      const left = p.x < layout.width / 2 - 24;
-      const right = p.x > layout.width / 2 + 24;
-      const anchor = hub ? 'middle' : (left ? 'end' : right ? 'start' : 'middle');
-      const lx = hub ? p.x : (left ? p.x - 16 : right ? p.x + 16 : p.x);
-      const labelY = hub ? (p.y - 22) : (p.y + 28);
-      const kindY = hub ? (p.y - 10) : (p.y + 40);
-      // Keep labels outside the focusable control so visible SVG text is not
-      // required to match aria-label (axe label-content-name-mismatch).
+      const sev = n.online ? (n.sev || nodeSev(n.raw) || 'ok') : 'crit';
+      const hub = n.kind === 'wan' || n.kind === 'internet' || n.id === 'tailnet-hub' || n.id === layout.wanHubId || n.id === layout.tnHubId;
+      const lb = p.labelBox || { x: p.x + 12, y: p.y - 6, w: 80, h: 14, text: n.name };
+      const r = hub ? 14 : (n.kind === 'gateway' ? 7 : 10);
       parts.push(
         '<g class="topology-node' + (hub ? ' topology-hub' : '') + (n.online ? ' ' + sev : ' offline crit') + '" data-node-id="' + esc(n.id) + '">' +
           '<circle class="topology-node-disk" tabindex="0" role="button" focusable="true" data-node-id="' + esc(n.id) + '" ' +
             'aria-label="' + esc(n.name + ', ' + n.kind + ', ' + (n.online ? 'online' : 'offline')) + '" ' +
-            'cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (hub ? 16 : (n.kind === 'gateway' ? 8 : 12)) + '" />' +
-          (showLabel ? '<text class="topology-node-label" text-anchor="' + anchor + '" x="' + lx.toFixed(1) + '" y="' + labelY.toFixed(1) + '">' + esc(n.name.length > 16 ? n.name.slice(0, 15) + '…' : n.name) + '</text>' : '') +
-          (showLabel ? '<text class="topology-node-kind" text-anchor="' + anchor + '" x="' + lx.toFixed(1) + '" y="' + kindY.toFixed(1) + '">' + esc(n.kind) + '</text>' : '') +
+            'cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" />' +
+          '<text class="topology-node-label" text-anchor="start" x="' + lb.x.toFixed(1) + '" y="' + (lb.y + 11).toFixed(1) + '">' + esc(lb.text || n.name) + '</text>' +
+          (hub ? '' : '<text class="topology-node-kind" text-anchor="start" x="' + lb.x.toFixed(1) + '" y="' + (lb.y + 23).toFixed(1) + '">' + esc(n.kind) + '</text>') +
         '</g>'
       );
     });
     parts.push('</svg>');
-    parts.push('<div class="topology-legend"><span><i class="topology-swatch" aria-hidden="true"></i> WAN</span><span><i class="topology-swatch tailnet" aria-hidden="true"></i> Tailnet</span><span><i class="topology-swatch offline" aria-hidden="true"></i> Offline path</span></div>');
+    const siteCount = nodes.filter((n) => n.kind === 'site').length;
+    const peerCount = nodes.filter((n) => n.kind === 'tailnet' && n.id !== 'tailnet-hub').length;
+    parts.push('<div class="topology-legend"><span><i class="topology-swatch" aria-hidden="true"></i> WAN</span><span><i class="topology-swatch tailnet" aria-hidden="true"></i> Tailnet</span><span><i class="topology-swatch offline" aria-hidden="true"></i> Offline</span><span class="topo-count">' + siteCount + ' sites · ' + peerCount + ' tailnet hosts</span></div>');
     if (graph.synthesized) {
       parts.push('<div class="honest-note" style="margin:0 14px 12px">Topology feed unavailable' +
         (state.homelab.topologyReason ? ' (' + esc(state.homelab.topologyReason) + ')' : '') +
-        '. Map is drawn from Site Manager sites' +
-        (asArray(state.homelab.tailnet && state.homelab.tailnet.devices).length ? ' and tailnet hosts' : '') +
-        '.</div>');
+        '. Map is drawn from Site Manager sites and Tailscale peers only.</div>');
     }
     host.innerHTML = parts.join('');
     host.setAttribute('role', 'group');
     host.setAttribute('aria-label', 'Animated fleet topology map');
+    host.classList.toggle('topo-mobile', layout.mode === 'mobile');
 
     const packetEls = host.querySelectorAll('.topology-packet');
     let pIdx = 0;
     links.forEach((l, idx) => {
       const meta = topoMotion.links[idx];
       if (!meta || meta.offline || reduced) return;
-      const density = Math.max(1, Math.min(5, Math.round((l.bytesPerSec || 8000) / 40000) + 1));
-      const speed = Math.max(0.08, Math.min(0.55, (l.bytesPerSec || 8000) / 180000));
+      const density = Math.max(1, Math.min(4, Math.round((l.bytesPerSec || 8000) / 50000) + 1));
+      const speed = Math.max(0.08, Math.min(0.5, (l.bytesPerSec || 8000) / 180000));
       for (let i = 0; i < density; i++) {
         const el = packetEls[pIdx++];
         if (!el) break;
@@ -2293,7 +2295,6 @@
     const openNode = (id) => {
       const n = nodes.find((x) => x.id === id);
       if (!n) return;
-      if (!n.hostId && String(n.id).indexOf('gw:') === 0) n.hostId = String(n.id).slice(3);
       if (n.hostId && state.model.devices) {
         const site = state.model.sites.find((s) => s.hostId === n.hostId || ('site:' + s.id) === n.id);
         if (site) {
@@ -2301,26 +2302,23 @@
           return;
         }
       }
-      const row = {
-        id: n.id,
-        name: n.name,
-        site: n.site || n.kind,
-        status: n.online ? 'Online' : 'Offline',
-        sev: n.online ? 'ok' : 'crit',
-        kind: n.kind,
-        model: n.kind,
-        ip: (n.raw && (n.raw.ip || n.raw.ipv4)) || '—',
-        version: (n.raw && (n.raw.os || n.raw.version)) || '—'
-      };
       openModal({
         title: n.name,
         context: 'Topology node · ' + n.kind,
-        rows: [row],
+        rows: [{
+          id: n.id,
+          name: n.name,
+          site: n.site || n.kind,
+          status: n.online ? 'Online' : 'Offline',
+          sev: n.online ? 'ok' : 'crit',
+          kind: n.kind,
+          ip: (n.raw && (n.raw.ip || n.raw.ipv4)) || '—',
+          version: (n.raw && (n.raw.os || n.raw.version)) || '—'
+        }],
         columns: [
           { key: 'name', label: 'Node', width: 180 },
           { key: 'status', label: 'Status', width: 120, render: (r) => statusMeta(r.sev, r.status) },
           { key: 'kind', label: 'Type', width: 110 },
-          { key: 'site', label: 'Site', width: 150 },
           { key: 'ip', label: 'Address', width: 140, mono: true }
         ]
       });
@@ -2337,7 +2335,9 @@
     });
 
     if (sub) {
-      sub.textContent = nodes.length + ' nodes · ' + links.length + ' links' + (graph.synthesized ? ' · derived from fleet' : '');
+      sub.textContent = siteCount + ' sites · ' + peerCount + ' tailnet hosts · ' + links.length + ' links' +
+        (layout.mode === 'mobile' ? ' · compact phone layout' : '') +
+        (graph.synthesized ? ' · derived' : '');
     }
     startTopologyMotion();
   }
@@ -2362,7 +2362,7 @@
         model: h.hardware,
         version: h.version,
         metrics: null,
-        metricsReason: 'Gateway CPU, RAM, and storage are not reported on this feed'
+        metricsReason: 'See site card; gateway host metrics are not on the Site Manager feed'
       };
     });
   }
@@ -2405,7 +2405,8 @@
   }
 
   function allHostCards() {
-    return gatewayCards().concat(tailnetCards());
+    // Site gateways live in compact site cards; host cards are tailnet-only.
+    return tailnetCards();
   }
 
   function metricBarHtml(label, pct) {
@@ -2421,7 +2422,7 @@
     const sub = $('hosts-summary-sub');
     if (!grid) return;
     const cards = allHostCards();
-    const types = ['all', 'gateway', 'tailnet', 'direct', 'relay', 'offline'];
+    const types = ['all', 'direct', 'relay', 'offline'];
     if (chips && !chips.dataset.ready) {
       chips.innerHTML = types.map((t) => (
         '<button type="button" class="filter-chip' + (state.deviceFilter === t ? ' active' : '') + '" data-device-filter="' + t + '" aria-pressed="' + (state.deviceFilter === t) + '">' +
@@ -2450,8 +2451,6 @@
 
     const q = state.deviceSearch.trim().toLowerCase();
     const filtered = cards.filter((c) => {
-      if (state.deviceFilter === 'gateway' && c.kind !== 'gateway') return false;
-      if (state.deviceFilter === 'tailnet' && c.kind !== 'tailnet') return false;
       if (state.deviceFilter === 'direct' && c.connectionType !== 'direct') return false;
       if (state.deviceFilter === 'relay' && c.connectionType !== 'relay') return false;
       if (state.deviceFilter === 'offline' && c.connectionType !== 'offline') return false;
@@ -2461,17 +2460,16 @@
 
     if (sub) {
       const tn = state.homelab.tailnet;
-      const tnNote = !tn
-        ? (state.homelab.tailnetReason || 'Tailnet feed unavailable')
-        : (tn.configured === false ? (tn.reason || 'Tailnet not configured') : (tailnetCards().length + ' tailnet hosts'));
-      sub.textContent = gatewayCards().length + ' gateways · ' + tnNote;
+      if (!tn) sub.textContent = state.homelab.tailnetReason || 'Tailnet feed unavailable';
+      else if (tn.configured === false) sub.textContent = tn.reason || 'Tailnet not configured';
+      else sub.textContent = cards.length + ' hosts · gateway status lives on site cards';
     }
 
     if (!filtered.length) {
       const reason = !cards.length
-        ? (state.homelab.tailnetReason || 'No UniFi gateways or tailnet hosts are available yet.')
+        ? (state.homelab.tailnetReason || 'No Tailscale peers are available yet. Site gateways appear on the site cards above.')
         : 'No hosts match the current filter.';
-      grid.innerHTML = '<div class="panel-empty"><strong>No hosts to show</strong>' + esc(reason) + '</div>';
+      grid.innerHTML = '<div class="panel-empty"><strong>No tailnet hosts to show</strong>' + esc(reason) + '</div>';
       return;
     }
 
@@ -2766,6 +2764,14 @@
   function agentRows() {
     return asArray(state.homelab.agents && (state.homelab.agents.items || state.homelab.agents)).map((a, i) => {
       const status = agentStatus(a.status || a.state);
+      const history = asArray(a.recentRuns || a.history || a.runs).map((r, j) => ({
+        id: String(r.id || ('run-' + i + '-' + j)),
+        status: agentStatus(r.status || r.state || r.result),
+        startedAt: r.startedAt || r.started || r.ts || r.at || '',
+        finishedAt: r.finishedAt || r.finished || r.endedAt || '',
+        durationMs: numOrNull(r.durationMs ?? r.duration ?? r.elapsedMs),
+        reason: r.reason || r.error || r.failureReason || r.message || r.note || ''
+      }));
       return {
         id: String(a.id || a.name || ('agent-' + i)),
         name: a.name || a.id || 'Agent',
@@ -2774,43 +2780,85 @@
         sev: agentSev(status),
         kind: a.kind || a.type || 'Agent',
         detail: a.detail || a.description || a.message || a.schedule || '',
-        lastRun: a.lastRun || a.updatedAt || a.ts || '',
+        lastRun: a.lastRun || a.lastRunAt || a.updatedAt || a.ts || '',
+        nextRun: a.nextRun || a.nextRunAt || a.scheduledAt || '',
+        durationMs: numOrNull(a.lastDurationMs ?? a.durationMs ?? a.duration),
+        failureReason: a.failureReason || a.lastError || a.error || a.reason || '',
+        history,
         model: a.model || a.runtime || '—'
       };
     });
+  }
+
+  function fmtDurationMs(ms) {
+    if (ms === null || ms === undefined || !Number.isFinite(Number(ms))) return '—';
+    const n = Number(ms);
+    if (n < 1000) return Math.round(n) + ' ms';
+    if (n < 60000) return (n / 1000).toFixed(1) + ' s';
+    return (n / 60000).toFixed(1) + ' min';
+  }
+
+  function agentsConnectHint() {
+    return 'Write a JSON document matching docs/ingest/agents.example.json, then POST it to /api/ingest/agents (Authorization: Bearer &lt;token&gt;) or place it under the collector data directory as agents.json. Until a feed is connected, this view stays empty on purpose.';
   }
 
   function renderAgents() {
     const list = $('agents-list');
     const shell = $('agents-table-shell');
     const sub = $('agents-summary-sub');
+    const summary = $('agents-summary');
     if (!list) return;
     const rows = agentRows();
-    if (sub) sub.textContent = rows.length ? (rows.length + ' agents from ingest') : (state.homelab.agentsReason || 'No agent ingest');
+    const counts = { running: 0, scheduled: 0, failed: 0, idle: 0 };
+    rows.forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
+    if (sub) {
+      sub.textContent = rows.length
+        ? (rows.length + ' agents · ' + counts.running + ' running · ' + counts.failed + ' failed')
+        : (state.homelab.agentsReason || 'No agent ingest connected');
+    }
+    if (summary) {
+      if (!rows.length) {
+        summary.innerHTML = '';
+      } else {
+        summary.innerHTML =
+          '<div class="status-tiles">' +
+            '<div class="status-tile ok"><span class="status-tile-val">' + counts.running + '</span><span class="status-tile-lbl">Running</span></div>' +
+            '<div class="status-tile warn"><span class="status-tile-val">' + counts.scheduled + '</span><span class="status-tile-lbl">Scheduled</span></div>' +
+            '<div class="status-tile crit"><span class="status-tile-val">' + counts.failed + '</span><span class="status-tile-lbl">Failed</span></div>' +
+            '<div class="status-tile idle"><span class="status-tile-val">' + counts.idle + '</span><span class="status-tile-lbl">Idle</span></div>' +
+          '</div>';
+      }
+    }
     if (!rows.length) {
       list.hidden = false;
       if (shell) shell.hidden = true;
-      list.innerHTML = '<div class="panel-empty"><strong>No agents reported</strong>' +
-        esc(state.homelab.agentsReason || 'The agents feed is unavailable or returned an empty list.') + '</div>';
+      list.innerHTML =
+        '<div class="panel-empty panel-empty-rich">' +
+          '<strong>Connect an agents ingest feed</strong>' +
+          '<p>' + agentsConnectHint() + '</p>' +
+          '<p class="empty-meta">' + esc(state.homelab.agentsReason || 'No agents.json or ingest POST has been received yet.') + '</p>' +
+        '</div>';
       return;
     }
     if (state.agentsView === 'table') {
       list.hidden = true;
       if (shell) shell.hidden = false;
       const cols = [
-        { key: 'name', label: 'Agent', width: 200 },
-        { key: 'status', label: 'Status', width: 130, render: (r) => statusMeta(r.sev, r.status) },
-        { key: 'kind', label: 'Type', width: 120 },
-        { key: 'site', label: 'Host', width: 150 },
-        { key: 'lastRun', label: 'Last run', width: 180, render: (r) => esc(r.lastRun ? fmtDateTimeET(r.lastRun) : '—') },
-        { key: 'detail', label: 'Detail', width: 260 }
+        { key: 'name', label: 'Agent', width: 180 },
+        { key: 'status', label: 'Status', width: 120, render: (r) => statusMeta(r.sev, r.status) },
+        { key: 'kind', label: 'Type', width: 110 },
+        { key: 'site', label: 'Host', width: 130 },
+        { key: 'lastRun', label: 'Last run', width: 160, render: (r) => esc(r.lastRun ? fmtDateTimeET(r.lastRun) : '—') },
+        { key: 'nextRun', label: 'Next run', width: 160, render: (r) => esc(r.nextRun ? fmtDateTimeET(r.nextRun) : '—') },
+        { key: 'durationMs', label: 'Duration', width: 90, num: true, render: (r) => esc(fmtDurationMs(r.durationMs)) },
+        { key: 'failureReason', label: 'Failure', width: 200, render: (r) => esc(r.failureReason || '—') }
       ];
       renderDataTable($('agents-table-scroll'), {
         columns: cols,
         rows: sortRows(rows, state.agentsTableSort),
         sort: state.agentsTableSort,
         colWidths: state.agentsColWidths,
-        density: 'comfy',
+        density: 'compact',
         onSort: (key) => {
           state.agentsTableSort = toggleSort(state.agentsTableSort, key);
           renderAgents();
@@ -2822,14 +2870,38 @@
     }
     list.hidden = false;
     if (shell) shell.hidden = true;
-    list.innerHTML = rows.map((r) => (
-      '<button type="button" class="agent-row" data-agent-id="' + esc(r.id) + '">' +
-        '<span class="agent-name">' + esc(r.name) + '</span>' +
-        '<span class="agent-badge ' + esc(r.status) + '">' + esc(r.status) + '</span>' +
-        '<span class="agent-meta">' + esc(r.kind) + ' · ' + esc(r.site) + (r.lastRun ? ' · ' + esc(fmtDateTimeET(r.lastRun)) : '') + '</span>' +
-        '<span class="inspect-arrow" aria-hidden="true">↗</span>' +
-      '</button>'
-    )).join('');
+    list.innerHTML = '<div class="agent-card-grid">' + rows.map((r) => {
+      const hist = (r.history || []).slice(0, 5);
+      const histHtml = hist.length
+        ? ('<ol class="agent-history">' + hist.map((h) => (
+            '<li class="' + esc(h.status) + '">' +
+              '<span class="agent-history-status">' + esc(h.status) + '</span>' +
+              '<span class="agent-history-meta">' + esc(h.startedAt ? fmtDateTimeET(h.startedAt) : '—') +
+              (h.durationMs != null ? ' · ' + esc(fmtDurationMs(h.durationMs)) : '') + '</span>' +
+              (h.reason ? '<span class="agent-history-reason">' + esc(h.reason) + '</span>' : '') +
+            '</li>'
+          )).join('') + '</ol>')
+        : '<div class="agent-history-empty">No recent-run history in feed</div>';
+      return (
+        '<button type="button" class="agent-card" data-agent-id="' + esc(r.id) + '">' +
+          '<div class="agent-card-head">' +
+            '<div class="agent-card-title">' +
+              '<span class="agent-name">' + esc(r.name) + '</span>' +
+              '<span class="agent-meta">' + esc(r.kind) + ' · ' + esc(r.site) + '</span>' +
+            '</div>' +
+            '<span class="agent-badge ' + esc(r.status) + '">' + esc(r.status) + '</span>' +
+          '</div>' +
+          '<div class="agent-stats">' +
+            '<div><span class="kpi-cell-lbl">Last</span><span class="kpi-cell-val">' + esc(r.lastRun ? fmtDateTimeET(r.lastRun) : '—') + '</span></div>' +
+            '<div><span class="kpi-cell-lbl">Next</span><span class="kpi-cell-val">' + esc(r.nextRun ? fmtDateTimeET(r.nextRun) : '—') + '</span></div>' +
+            '<div><span class="kpi-cell-lbl">Duration</span><span class="kpi-cell-val">' + esc(fmtDurationMs(r.durationMs)) + '</span></div>' +
+          '</div>' +
+          (r.failureReason ? '<div class="agent-fail">' + esc(r.failureReason) + '</div>' : '') +
+          (r.detail ? '<div class="agent-detail">' + esc(r.detail) + '</div>' : '') +
+          histHtml +
+        '</button>'
+      );
+    }).join('') + '</div>';
     list.querySelectorAll('[data-agent-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const row = rows.find((r) => r.id === btn.getAttribute('data-agent-id'));
@@ -2844,11 +2916,15 @@
       context: 'Ingested agent status',
       rows,
       columns: [
-        { key: 'name', label: 'Agent', width: 190 },
+        { key: 'name', label: 'Agent', width: 180 },
         { key: 'status', label: 'Status', width: 120, render: (r) => statusMeta(r.sev, r.status) },
-        { key: 'kind', label: 'Type', width: 120 },
-        { key: 'site', label: 'Host', width: 150 },
-        { key: 'detail', label: 'Detail', width: 260 }
+        { key: 'kind', label: 'Type', width: 110 },
+        { key: 'site', label: 'Host', width: 130 },
+        { key: 'lastRun', label: 'Last', width: 150, render: (r) => esc(r.lastRun ? fmtDateTimeET(r.lastRun) : '—') },
+        { key: 'nextRun', label: 'Next', width: 150, render: (r) => esc(r.nextRun ? fmtDateTimeET(r.nextRun) : '—') },
+        { key: 'durationMs', label: 'Dur', width: 80, render: (r) => esc(fmtDurationMs(r.durationMs)) },
+        { key: 'failureReason', label: 'Failure', width: 200, render: (r) => esc(r.failureReason || '—') },
+        { key: 'detail', label: 'Detail', width: 220 }
       ]
     });
     if (focus) {
@@ -2870,6 +2946,8 @@
         title: e.title || e.summary || e.name || e.kind || 'Event',
         detail: e.detail || e.message || e.body || '',
         site: e.site || e.source || e.kind || '',
+        kind: e.kind || e.type || '',
+        durationMs: numOrNull(e.durationMs ?? e.duration),
         sev: sevRaw ? sev : (/offline|fail|error|disconnect/i.test(String(e.summary || e.title || e.detail || '')) ? 'crit' : (String(e.kind || '') === 'wan' ? 'warn' : 'ok'))
       };
     }).sort((a, b) => {
@@ -2879,20 +2957,46 @@
     });
   }
 
+  function activityConnectHint() {
+    return 'Drop an activity.json (see docs/ingest/activity.example.json) into the collector data directory, or include an activity block in the overview snapshot. Events should include ts, title, optional detail/site/severity. Until a feed is connected, this timeline stays empty on purpose.';
+  }
+
   function renderActivity() {
     const ol = $('activity-timeline');
     const sub = $('activity-summary-sub');
+    const summary = $('activity-summary');
     if (!ol) return;
     const events = activityEvents();
-    if (sub) sub.textContent = events.length ? (events.length + ' events') : (state.homelab.activityReason || 'No activity');
+    const counts = { ok: 0, warn: 0, crit: 0, idle: 0 };
+    events.forEach((e) => { counts[e.sev] = (counts[e.sev] || 0) + 1; });
+    if (sub) sub.textContent = events.length ? (events.length + ' events · ' + counts.crit + ' critical') : (state.homelab.activityReason || 'No activity feed');
+    if (summary) {
+      if (!events.length) summary.innerHTML = '';
+      else {
+        summary.innerHTML =
+          '<div class="status-tiles">' +
+            '<div class="status-tile ok"><span class="status-tile-val">' + counts.ok + '</span><span class="status-tile-lbl">Info</span></div>' +
+            '<div class="status-tile warn"><span class="status-tile-val">' + counts.warn + '</span><span class="status-tile-lbl">Warn</span></div>' +
+            '<div class="status-tile crit"><span class="status-tile-val">' + counts.crit + '</span><span class="status-tile-lbl">Critical</span></div>' +
+            '<div class="status-tile idle"><span class="status-tile-val">' + events.length + '</span><span class="status-tile-lbl">Total</span></div>' +
+          '</div>';
+      }
+    }
     if (!events.length) {
-      ol.innerHTML = '<li class="panel-empty"><strong>No activity yet</strong>' +
-        esc(state.homelab.activityReason || 'The activity feed is unavailable or returned no events.') + '</li>';
+      ol.innerHTML =
+        '<li class="panel-empty panel-empty-rich">' +
+          '<strong>Connect an activity feed</strong>' +
+          '<p>' + activityConnectHint() + '</p>' +
+          '<p class="empty-meta">' + esc(state.homelab.activityReason || 'No activity.json or snapshot events have been received yet.') + '</p>' +
+        '</li>';
       return;
     }
     ol.innerHTML = events.map((e) => (
       '<li class="activity-item ' + esc(e.sev) + '">' +
-        '<div class="activity-time">' + esc(e.ts ? fmtDateTimeET(e.ts) : '—') + (e.site ? ' · ' + esc(e.site) : '') + '</div>' +
+        '<div class="activity-time">' + esc(e.ts ? fmtDateTimeET(e.ts) : '—') +
+          (e.site ? ' · ' + esc(e.site) : '') +
+          (e.durationMs != null ? ' · ' + esc(fmtDurationMs(e.durationMs)) : '') +
+        '</div>' +
         '<div class="activity-title">' + esc(e.title) + '</div>' +
         (e.detail ? '<div class="activity-detail">' + esc(e.detail) + '</div>' : '') +
       '</li>'
@@ -2902,7 +3006,8 @@
   function renderHomelab() {
     renderTopology();
     renderDeviceCards();
-    renderTraffic();
+    // Traffic sparklines are embedded in compact site cards (renderSites).
+    if (typeof renderTraffic === 'function' && $('traffic-grid')) renderTraffic();
     renderLmPanel();
     if (state.view === 'agents') renderAgents();
     if (state.view === 'activity') renderActivity();

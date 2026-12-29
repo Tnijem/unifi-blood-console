@@ -25,9 +25,16 @@ describe('collect demo fixtures', () => {
   it('buildOverviewPayload loads demo fixtures without live keys', async () => {
     const payload = await buildOverviewPayload({ config: cfg, demo: true });
     assert.equal(payload.runtime.demoMode, true);
-    assert.ok(payload.sites.data.length >= 8);
-    assert.ok(payload.topology.nodes.length >= 8);
-    assert.ok(payload.tailnet.devices.some((d) => d.name === 'Morpheus'));
+    assert.equal(payload.sites.data.length, 22);
+    assert.ok(payload.topology.nodes.some((n) => n.id === 'wan-hub' && n.kind === 'wan'));
+    assert.equal(payload.topology.nodes.filter((n) => n.kind === 'site').length, 22);
+    assert.equal(payload.topology.nodes.filter((n) => n.kind === 'gateway').length, 0);
+    assert.equal(payload.tailnet.devices.length, 6);
+    assert.ok(payload.tailnet.devices.some((d) => d.name === 'Atlas Core'));
+    assert.ok(payload.tailnet.devices.some((d) => d.name === 'Cipher Node'));
+    assert.ok(!payload.tailnet.devices.some((d) => d.name === 'Morpheus' || d.name === 'Neo'));
+    assert.ok(payload.agents.items.some((a) => (a.lastRunAt || a.lastRun) && (Array.isArray(a.history) || Array.isArray(a.recentRuns))));
+    assert.ok(payload.agents.items.some((a) => a.status === 'failed' && a.failureReason));
     assert.equal(payload.lmstudio.configured, false);
   });
 
