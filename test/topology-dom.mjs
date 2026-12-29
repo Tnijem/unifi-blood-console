@@ -121,10 +121,48 @@ async function measureTopology(page) {
       });
     });
 
+    // Own-disk clearance: label vs its circle, including any kind caption under the name
+    let ownDiskHits = 0;
+    const ownDiskBad = [];
+    nodes.forEach((g) => {
+      const disk = g.querySelector('.topology-node-disk');
+      const label = g.querySelector('.topology-node-label');
+      const kind = g.querySelector('.topology-node-kind');
+      if (!disk || !label) return;
+      const dr = rectOf(disk);
+      const lr = rectOf(label);
+      let labelBox = { x: lr.x, y: lr.y, w: lr.w, h: lr.h };
+      if (kind) {
+        const kr = rectOf(kind);
+        const x1 = Math.min(labelBox.x, kr.x);
+        const y1 = Math.min(labelBox.y, kr.y);
+        const x2 = Math.max(labelBox.x + labelBox.w, kr.x + kr.w);
+        const y2 = Math.max(labelBox.y + labelBox.h, kr.y + kr.h);
+        labelBox = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+      }
+      // Inflate disk by 6px required clearance
+      const pad = 6;
+      const diskPad = { x: dr.x - pad, y: dr.y - pad, w: dr.w + pad * 2, h: dr.h + pad * 2 };
+      if (meaningfulOverlap(labelBox, diskPad)) {
+        ownDiskHits += 1;
+        ownDiskBad.push(g.getAttribute('data-node-id') || '?');
+      }
+    });
+
     const subText = (sub && sub.textContent) || '';
     const subSiteMatch = /(\d+)\s*sites/.exec(subText);
     const reportedSites = subSiteMatch ? Number(subSiteMatch[1]) : null;
     const showAllBtn = !!document.getElementById('topology-show-all-labels');
+
+    // Problem sites (crit/warn stroke) must be named
+    let problemUnnamed = 0;
+    nodes.forEach((g) => {
+      const id = g.getAttribute('data-node-id') || '';
+      if (id.indexOf('site:') !== 0) return;
+      const isProblem = g.classList.contains('crit') || g.classList.contains('warn') || g.classList.contains('offline');
+      if (!isProblem) return;
+      if (!g.querySelector('.topology-node-label')) problemUnnamed += 1;
+    });
 
     return {
       siteCards,
@@ -137,6 +175,9 @@ async function measureTopology(page) {
       reportedSites,
       labelLabelHits,
       labelDiskHits,
+      ownDiskHits,
+      ownDiskBad: ownDiskBad.slice(0, 8),
+      problemUnnamed,
       farLabels: farLabels.slice(0, 8),
       farCount: farLabels.length,
       minLabelFont: minLabelFont === Infinity ? null : minLabelFont,
@@ -192,9 +233,11 @@ async function runSuite(browser, base, label, opts = {}) {
         }
         if (m.labelLabelHits > 0) failures.push(`${tag}: ${m.labelLabelHits} label↔label overlaps`);
         if (m.labelDiskHits > 0) failures.push(`${tag}: ${m.labelDiskHits} label↔other-disk overlaps`);
+        if (m.ownDiskHits > 0) failures.push(`${tag}: ${m.ownDiskHits} label↔own-disk (<6px) e.g. ${JSON.stringify(m.ownDiskBad)}`);
+        if (m.problemUnnamed > 0) failures.push(`${tag}: ${m.problemUnnamed} problem sites unnamed`);
         if (m.farCount > 0) failures.push(`${tag}: ${m.farCount} labels far from nodes e.g. ${JSON.stringify(m.farLabels)}`);
-        if (m.minLabelFont != null && m.minLabelFont < 9.5 && width >= 850) {
-          failures.push(`${tag}: label font ~${m.minLabelFont.toFixed(1)}px < 10px`);
+        if (m.minLabelFont != null && m.minLabelFont < 10.5 && width >= 850) {
+          failures.push(`${tag}: label font ~${m.minLabelFont.toFixed(1)}px < 11px`);
         }
         if (m.unlabeled > 0 && m.unlabeledFocusable !== m.unlabeled) {
           failures.push(`${tag}: unlabeled nodes not keyboard-reachable (${m.unlabeledFocusable}/${m.unlabeled})`);

@@ -997,69 +997,103 @@
         : (trafficAvail < list.length
           ? '<p class="section-traffic-note honest-note" id="sites-traffic-note">Traffic series missing for ' + (list.length - trafficAvail) + ' of ' + list.length + ' sites — those cards omit sparklines.</p>'
           : '');
-      const problemCount = list.filter((s) => s.sev === 'crit' || s.sev === 'warn').length;
-      const healthyCount = list.length - problemCount;
-      const showAllCards = !!state.sitesShowAllCards;
-      container.classList.toggle('sites-show-all-cards', showAllCards);
-      const densityToggle = healthyCount > 0
-        ? ('<div class="sites-view-toggle" id="sites-density-toggle">' +
-            '<button type="button" class="btn btn-ghost" id="sites-show-all-cards-btn" aria-pressed="' + showAllCards + '">' +
-              (showAllCards ? 'Compact healthy sites' : 'Show all as cards') +
-            '</button>' +
-            '<span class="section-sub">' + problemCount + ' problem · ' + healthyCount + ' healthy' +
-              (showAllCards ? '' : ' (compact)') + '</span>' +
-          '</div>')
-        : '';
-      container.innerHTML = trafficNote + densityToggle + '<div class="site-grid site-grid-compact">' + list.map((s) => {
+      const problems = list.filter((s) => s.sev === 'crit' || s.sev === 'warn');
+      const healthy = list.filter((s) => s.sev !== 'crit' && s.sev !== 'warn');
+      container.classList.remove('sites-show-all-cards');
+
+      // Dense fleets: omit per-card sparklines so problem cards stay short (page height targets).
+      const denseFleet = list.length > 24;
+      function siteCardHtml(s, opts) {
+        opts = opts || {};
         const wanText = s.wanUptime !== null ? fmtPct(s.wanUptime) : 'No WAN';
         const tr = siteTrafficFor(s);
-        const hasTraffic = tr && tr.available !== false && ((tr.rx && tr.rx.length) || (tr.tx && tr.tx.length) || tr.sent || tr.recv);
+        const hasTraffic = !denseFleet && tr && tr.available !== false && ((tr.rx && tr.rx.length) || (tr.tx && tr.tx.length) || tr.sent || tr.recv);
         const sparkBlock = hasTraffic
-          ? ('<div class="site-spark">' +
+          ? ('<div class="site-spark site-card-expand">' +
               '<div class="spark-head"><span class="spark-title">Traffic</span><span class="spark-totals">' +
                 esc('↓ ' + fmtBytesLong(tr.recv) + ' · ↑ ' + fmtBytesLong(tr.sent)) + '</span></div>' +
               sparklineSvg(tr.rx.length ? tr.rx : [0], tr.tx.length ? tr.tx : [0]) +
             '</div>')
           : '';
         const problem = s.sev === 'crit' || s.sev === 'warn';
+        const oneLine = !!opts.oneLine;
         return (
-          '<article class="site-card site-card-compact' + (problem ? ' site-card-problem' : ' site-card-healthy') + '" data-site-id="' + esc(s.id) + '"' +
-            (problem ? '' : ' data-compact-collapsible="1"') + '>' +
+          '<article class="site-card site-card-compact' +
+            (problem ? ' site-card-problem' : ' site-card-healthy') +
+            (oneLine ? ' site-card-oneline' : '') +
+            (denseFleet && problem ? ' site-card-dense' : '') +
+            '" data-site-id="' + esc(s.id) + '"' +
+            (problem || oneLine ? ' data-compact-collapsible="1"' : '') + '>' +
             '<div class="site-card-head">' +
               '<button type="button" class="site-name-btn" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
                 '<span class="site-name">' + esc(s.name) + '</span>' +
-                '<span class="site-hw">' + esc(s.hardware) + ' · ' + esc(s.isp) + '</span>' +
+                (oneLine
+                  ? '<span class="site-hw site-hw-compact">' + s.onlineDevice + '/' + s.totalDevice + ' · ' + s.clients + ' cli</span>'
+                  : '<span class="site-hw">' + esc(s.hardware) + ' · ' + esc(s.isp) + '</span>') +
               '</button>' +
               statusMeta(s.sev, s.status) +
             '</div>' +
-            '<div class="kpi-strip kpi-strip-compact site-card-expand">' +
-              '<button type="button" class="kpi-cell" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
-                '<span class="kpi-cell-lbl">Dev</span><span class="kpi-cell-val">' + s.onlineDevice + '/' + s.totalDevice + '</span></button>' +
-              '<button type="button" class="kpi-cell" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
-                '<span class="kpi-cell-lbl">Cli</span><span class="kpi-cell-val">' + s.clients + '</span></button>' +
-              '<button type="button" class="kpi-cell" data-action="site-updates" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
-                '<span class="kpi-cell-lbl">Upd</span><span class="kpi-cell-val">' + s.pendingUpdates + '</span></button>' +
-              '<button type="button" class="kpi-cell" data-action="site-wan" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
-                '<span class="kpi-cell-lbl">WAN</span><span class="kpi-cell-val">' + esc(wanText) + '</span></button>' +
-            '</div>' +
-            sparkBlock +
-            '<div class="site-footer site-card-expand">' +
-              '<span class="site-isp" title="' + esc(s.isp + ' · ' + s.wanIp) + '">' + esc(s.wanIp) + '</span>' +
-              '<div class="site-links">' +
-                (s.protectCount > 0 ? '<button type="button" class="link-chip" data-action="site-protect" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' + s.protectCount + ' Protect</button>' : '') +
-                (s.accessCount > 0 ? '<button type="button" class="link-chip" data-action="site-access" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' + s.accessCount + ' Access</button>' : '') +
-                '<button type="button" class="link-chip" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">Inspect</button>' +
+            (oneLine ? '' : (
+              '<div class="kpi-strip kpi-strip-compact site-card-expand">' +
+                '<button type="button" class="kpi-cell" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
+                  '<span class="kpi-cell-lbl">Dev</span><span class="kpi-cell-val">' + s.onlineDevice + '/' + s.totalDevice + '</span></button>' +
+                '<button type="button" class="kpi-cell" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
+                  '<span class="kpi-cell-lbl">Cli</span><span class="kpi-cell-val">' + s.clients + '</span></button>' +
+                '<button type="button" class="kpi-cell" data-action="site-updates" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
+                  '<span class="kpi-cell-lbl">Upd</span><span class="kpi-cell-val">' + s.pendingUpdates + '</span></button>' +
+                '<button type="button" class="kpi-cell" data-action="site-wan" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' +
+                  '<span class="kpi-cell-lbl">WAN</span><span class="kpi-cell-val">' + esc(wanText) + '</span></button>' +
               '</div>' +
-            '</div>' +
+              sparkBlock +
+              (denseFleet
+                ? '<div class="site-footer site-card-expand site-footer-dense">' +
+                    '<button type="button" class="link-chip" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">Inspect</button>' +
+                  '</div>'
+                : ('<div class="site-footer site-card-expand">' +
+                    '<span class="site-isp" title="' + esc(s.isp + ' · ' + s.wanIp) + '">' + esc(s.wanIp) + '</span>' +
+                    '<div class="site-links">' +
+                      (s.protectCount > 0 ? '<button type="button" class="link-chip" data-action="site-protect" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' + s.protectCount + ' Protect</button>' : '') +
+                      (s.accessCount > 0 ? '<button type="button" class="link-chip" data-action="site-access" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' + s.accessCount + ' Access</button>' : '') +
+                      '<button type="button" class="link-chip" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">Inspect</button>' +
+                    '</div>' +
+                  '</div>'))
+            )) +
           '</article>'
         );
-      }).join('') + '</div>';
+      }
+
+      const problemBlock = problems.length
+        ? ('<div class="site-grid site-grid-problems" id="sites-problem-grid">' +
+            problems.map((s) => siteCardHtml(s, { oneLine: false })).join('') +
+          '</div>')
+        : '';
+      const healthyBlock = healthy.length
+        ? ('<div class="sites-healthy-block">' +
+            '<div class="sites-healthy-head"><span class="section-sub">' + healthy.length + ' healthy sites</span></div>' +
+            '<div class="site-grid site-grid-healthy" id="sites-healthy-grid">' +
+              healthy.map((s) => siteCardHtml(s, { oneLine: true })).join('') +
+            '</div>' +
+          '</div>')
+        : '';
+      const summary = '<div class="sites-view-toggle"><span class="section-sub">' +
+        problems.length + ' problem · ' + healthy.length + ' healthy</span></div>';
+
+      container.innerHTML = trafficNote + summary + problemBlock + healthyBlock;
 
       container.querySelectorAll('[data-action]').forEach((el) => {
-        el.addEventListener('click', () => {
+        el.addEventListener('click', (ev) => {
           const action = el.getAttribute('data-action');
           const hostId = el.getAttribute('data-host');
           const name = el.getAttribute('data-name') || 'Site';
+          // On phone, tapping the problem card title toggles details instead of opening a modal.
+          if (action === 'site-devices' && el.classList.contains('site-name-btn')) {
+            const card = el.closest('.site-card-problem');
+            if (card && window.matchMedia && window.matchMedia('(max-width: 640px)').matches) {
+              card.classList.toggle('is-expanded');
+              ev.preventDefault();
+              return;
+            }
+          }
           const devs = state.model.devices.filter((d) => d.hostId === hostId);
           if (action === 'site-updates') openDevicesModal(name + ' — Firmware & Devices', 'Site Manager · ' + name, devs, 'warn');
           else if (action === 'site-protect') openDevicesModal(name + ' — Protect Devices', 'Site Manager · ' + name, devs.filter((d) => d.productLine === 'protect'));
@@ -1068,24 +1102,6 @@
           else openDevicesModal(name + ' — Managed Devices', 'Site Manager · ' + name, devs);
         });
       });
-      // Tap/click healthy compact rows to expand in place (problem sites stay open).
-      container.querySelectorAll('.site-card-healthy[data-compact-collapsible="1"]').forEach((card) => {
-        const head = card.querySelector('.site-card-head');
-        if (!head) return;
-        head.addEventListener('click', (ev) => {
-          if (ev.target.closest('[data-action]')) return;
-          if (state.sitesShowAllCards) return;
-          card.classList.toggle('is-expanded');
-        });
-      });
-      const densityBtn = $('sites-show-all-cards-btn');
-      if (densityBtn) {
-        densityBtn.addEventListener('click', () => {
-          state.sitesShowAllCards = !state.sitesShowAllCards;
-          writeStoredFlag('unifi_sites_show_all_cards', state.sitesShowAllCards);
-          renderSites();
-        });
-      }
     } else {
       container.classList.remove('sites-show-all-cards');
       const cols = [
@@ -2562,10 +2578,13 @@
     if (!api || !api.layoutTopology) {
       return { placed: {}, width: 1000, height: 420, mode: 'desktop', boxes: [], labeledIds: [], unlabeledIds: [] };
     }
+    const host = $('topology-map');
+    const panelWidth = host && host.clientWidth > 40 ? host.clientWidth : (window.innerWidth > 40 ? Math.min(1100, window.innerWidth - 48) : 1100);
     return api.layoutTopology(nodes, {
       mobile: isMobileTopology(),
       ensureSites: (state.model && state.model.sites) || [],
-      showAllLabels: !!state.topoShowAllLabels
+      showAllLabels: !!state.topoShowAllLabels,
+      panelWidth: panelWidth
     });
   }
 
@@ -2651,16 +2670,41 @@
     });
     // Merge Site Manager sites that are truly missing — match by site:id, bare id, or hostId
     // so masked siteIds that already appear in the graph are not drawn twice.
+    // Also stamp Site Manager severity onto existing graph site nodes so problem labels
+    // stay named even when the topology feed omits sev.
     const siteNodes = nodes.filter((n) => n.kind === 'site');
     const siteIds = new Set(siteNodes.map((n) => n.id));
     const siteHostIds = new Set(siteNodes.map((n) => String(n.hostId || '')).filter(Boolean));
+    function stampSiteSev(node, s) {
+      if (!node || !s) return;
+      if (s.sev) node.sev = s.sev;
+      if (s.sev === 'crit') {
+        node.online = false;
+        node.status = 'offline';
+      } else if (s.sev === 'warn' && node.online !== false) {
+        node.status = node.status || 'online';
+      }
+      if (s.hostId && !node.hostId) node.hostId = s.hostId;
+    }
     (state.model.sites || []).forEach((s) => {
       const id = 'site:' + s.id;
       const bare = String(s.id || '');
+      let existing = nodes.find((n) => n.kind === 'site' && (
+        n.id === id || n.id === bare || (s.hostId && String(n.hostId || '') === String(s.hostId))
+      ));
+      // Name match only when that name is unique on both sides (avoid collapsing clones).
+      if (!existing && s.name) {
+        const nameHits = nodes.filter((n) => n.kind === 'site' && n.name === s.name);
+        const modelNameHits = (state.model.sites || []).filter((x) => x.name === s.name);
+        if (nameHits.length === 1 && modelNameHits.length === 1) existing = nameHits[0];
+      }
+      if (existing) {
+        stampSiteSev(existing, s);
+        siteIds.add(existing.id);
+        if (s.hostId) siteHostIds.add(String(s.hostId));
+        return;
+      }
       if (siteIds.has(id) || siteIds.has(bare) || (s.hostId && siteHostIds.has(String(s.hostId)))) return;
-      // Also treat "already have as many site nodes as Site Manager sites" as complete
-      // when the graph came from the same fleet (avoids double-draw on id-scheme drift).
-      if (siteIds.size >= (state.model.sites || []).length && siteIds.size > 0) return;
       siteIds.add(id);
       if (s.hostId) siteHostIds.add(String(s.hostId));
       nodes.push({
@@ -2675,6 +2719,17 @@
         raw: s
       });
     });
+    // If graph site count matches Site Manager but ids drifted, stamp severity by hostId.
+    const modelSites = state.model.sites || [];
+    const graphSites = nodes.filter((n) => n.kind === 'site');
+    if (modelSites.length && graphSites.length === modelSites.length) {
+      modelSites.forEach((s) => {
+        if (!s.sev || s.sev === 'ok') return;
+        const target = graphSites.find((n) => n.hostId && s.hostId && String(n.hostId) === String(s.hostId)) ||
+          graphSites.find((n) => n.id === 'site:' + s.id || n.id === String(s.id));
+        if (target) stampSiteSev(target, s);
+      });
+    }
     if (!nodes.some((n) => n.id === 'wan-hub' || n.kind === 'wan' || n.kind === 'internet')) {
       nodes.unshift({ id: 'wan-hub', name: 'Internet', kind: 'wan', status: 'online', online: true, raw: {} });
     }
@@ -2770,12 +2825,12 @@
       const lb = hideLabel ? null : (p.labelBox || { x: p.x + 12, y: p.y - 6, w: 80, h: 14, text: n.name });
       const r = hub ? 14 : (n.kind === 'gateway' ? 7 : 10);
       // Left-side labels hug the disk with end-anchor; right/top/bottom stay start-anchored.
+      // No kind caption under the name — it added height without useful info and collided with disks.
       const leftSide = p.labelSide === 'left';
       const anchor = leftSide ? 'end' : 'start';
       const tx = lb ? (leftSide ? (lb.x + lb.w) : lb.x) : p.x;
       const labelTexts = lb
-        ? ('<text class="topology-node-label" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 11).toFixed(1) + '">' + esc(lb.text || n.name) + '</text>' +
-            (hub ? '' : '<text class="topology-node-kind" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 23).toFixed(1) + '">' + esc(n.kind) + '</text>'))
+        ? ('<text class="topology-node-label" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (lb.y + 12).toFixed(1) + '">' + esc(lb.text || n.name) + '</text>')
         : '';
       parts.push(
         '<g class="topology-node' + (hub ? ' topology-hub' : '') + (hideLabel ? ' topology-unlabeled' : '') + (n.online ? ' ' + sev : ' offline crit') + '" data-node-id="' + esc(n.id) + '">' +
@@ -3075,18 +3130,27 @@
       const reason = !cards.length
         ? (state.homelab.tailnetReason || 'No Tailscale peers are available yet. Site gateways appear on the site cards above.')
         : 'No hosts match the current filter.';
+      const noteElEmpty = $('tailnet-cpu-note');
+      if (noteElEmpty) { noteElEmpty.hidden = true; noteElEmpty.textContent = ''; }
       grid.innerHTML = '<div class="panel-empty panel-empty-slim"><strong>No tailnet hosts to show</strong>' + esc(friendlyFeedNote(reason, 'tailnet')) + '</div>';
       return;
     }
 
     const cpuMissing = filtered.filter((c) => !c.metrics || c.metrics.cpu == null).length;
-    const sectionNote = cpuMissing > 0
-      ? '<p class="section-metric-note" id="tailnet-cpu-note">CPU metrics are not present on ' +
+    const noteEl = $('tailnet-cpu-note');
+    if (noteEl) {
+      if (cpuMissing > 0) {
+        noteEl.hidden = false;
+        noteEl.textContent = 'CPU metrics are not present on ' +
           (cpuMissing === filtered.length ? 'these Tailscale peers' : (cpuMissing + ' of ' + filtered.length + ' Tailscale peers')) +
-          ' — cards stay compact when host metrics are unavailable.</p>'
-      : '';
+          ' — cards stay compact when host metrics are unavailable.';
+      } else {
+        noteEl.hidden = true;
+        noteEl.textContent = '';
+      }
+    }
 
-    grid.innerHTML = sectionNote + filtered.map((c) => {
+    grid.innerHTML = filtered.map((c) => {
       let metricsHtml = '';
       const compact = !c.metrics;
       if (c.metrics) {

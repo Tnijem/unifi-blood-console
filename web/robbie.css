@@ -343,7 +343,7 @@ html[data-skin="robbie"] body {
 }
 /* Topology gold packets / links for Robbie */
 [data-skin="robbie"] .topology-map {
-  min-height: 420px;
+  min-height: 0;
   max-height: none;
   padding: 12px;
 }
@@ -368,33 +368,47 @@ html[data-skin="robbie"] body {
 /* Device cards — image/icon on top */
 [data-skin="robbie"] .device-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
+  align-items: start;
+}
+@media (max-width: 1399px) {
+  [data-skin="robbie"] .device-card-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 1024px) {
+  [data-skin="robbie"] .device-card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 [data-skin="robbie"] .device-card {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   text-align: left;
-  padding: 12px 12px 14px;
-  min-height: 210px;
+  padding: 10px 10px 10px;
+  min-height: 0;
   cursor: pointer;
   color: inherit;
+}
+[data-skin="robbie"] .device-card.is-compact-metrics {
+  padding: 8px 10px;
+  gap: 4px;
+}
+[data-skin="robbie"] .device-card.is-compact-metrics .device-card-art {
+  display: none;
 }
 [data-skin="robbie"] .device-card-art {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 88px;
-  margin-bottom: 10px;
+  height: 56px;
+  margin-bottom: 6px;
   border-radius: var(--radius-md);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: var(--text-secondary);
 }
 [data-skin="robbie"] .device-card-art svg {
-  width: 56px;
-  height: 56px;
+  width: 40px;
+  height: 40px;
   opacity: 0.92;
 }
 [data-skin="robbie"] .device-card-name {

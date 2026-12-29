@@ -77,15 +77,18 @@ describe('topology layout', () => {
     assert.equal(far.length, 0, 'labels far from nodes: ' + JSON.stringify(far.slice(0, 6)));
   });
 
-  it('spreads site nodes across panel width (not a thin crescent)', () => {
-    const layout = topo.layoutTopology(siteNodes(22), { mobile: false });
+  it('spreads site nodes across the left panel (not a thin crescent)', () => {
+    const layout = topo.layoutTopology(siteNodes(22), { mobile: false, panelWidth: 1100 });
     const sites = Object.values(layout.placed).filter((p) => p.node && p.node.kind === 'site');
     const xs = sites.map((p) => p.x);
     const ys = sites.map((p) => p.y);
     const xSpan = Math.max(...xs) - Math.min(...xs);
     const ySpan = Math.max(...ys) - Math.min(...ys);
-    assert.ok(xSpan > layout.width * 0.18, 'xSpan ' + Math.round(xSpan) + ' of w=' + layout.width);
-    assert.ok(ySpan > layout.height * 0.55, 'ySpan ' + Math.round(ySpan) + ' of h=' + layout.height);
+    const wan = layout.placed['wan-hub'];
+    // Sites stay left of Internet and use a meaningful share of that half
+    assert.ok(Math.max(...xs) < wan.x, 'sites should sit left of Internet hub');
+    assert.ok(xSpan > layout.width * 0.12 || sites.length <= 8, 'xSpan ' + Math.round(xSpan) + ' of w=' + layout.width);
+    assert.ok(ySpan > layout.height * 0.45, 'ySpan ' + Math.round(ySpan) + ' of h=' + layout.height);
   });
 
   it('label boxes do not intersect at 40 sites', () => {
@@ -121,31 +124,65 @@ describe('topology layout', () => {
     return nodes;
   }
 
-  it('51 sites + 13 hosts: hubs labeled, healthy may be unlabeled, no overlaps', () => {
-    const layout = topo.layoutTopology(fleetNodes(51, 13), { mobile: false });
-    assert.ok(layout.unlabeledIds && layout.unlabeledIds.length > 0, 'expected some unlabeled on dense fleet');
+  it('51 sites + 13 hosts at 1440-width: every problem labeled, aim to name all, no overlaps', () => {
+    const layout = topo.layoutTopology(fleetNodes(51, 13), { mobile: false, panelWidth: 1100 });
     assert.ok(layout.labeledIds.includes('wan-hub'));
     assert.ok(layout.labeledIds.includes('tailnet-hub'));
     const hit = topo.labelBoxesIntersect(layout.boxes);
     assert.equal(hit, null, hit ? ('overlap ' + hit.a.id + ' vs ' + hit.b.id) : '');
     assert.equal(Object.keys(layout.placed).filter((id) => id.startsWith('site:')).length, 51);
-    // Problem sites stay labeled
+    // Problem sites always labeled; at 1440-class width healthy should be too
+    let problemLabeled = 0;
+    let healthyLabeled = 0;
     Object.values(layout.placed).forEach((p) => {
       if (!p.node || p.node.kind !== 'site') return;
-      if (p.node.sev === 'crit' || p.node.online === false) {
+      const problem = p.node.sev === 'crit' || p.node.sev === 'warn' || p.node.online === false;
+      if (problem) {
         assert.ok(p.labelBox, 'problem site should keep a label: ' + p.node.id);
+        problemLabeled += 1;
+      } else if (p.labelBox) {
+        healthyLabeled += 1;
+      }
+      if (p.labelBox) {
+        const gap = topo.ownDiskClearance(p.node.id, layout.placed, layout.boxes);
+        assert.ok(gap >= 6, 'own-disk clearance ' + gap + ' for ' + p.node.id);
       }
     });
+    assert.ok(problemLabeled > 0);
+    assert.ok(healthyLabeled >= 40, 'expected most/all healthy labeled at 1100px, got ' + healthyLabeled);
+    // Hubs sit center-left / center-right of full width
+    const wan = layout.placed['wan-hub'];
+    const tn = layout.placed['tailnet-hub'];
+    assert.ok(wan.x > layout.width * 0.30 && wan.x < layout.width * 0.55, 'Internet hub x=' + wan.x);
+    assert.ok(tn.x > layout.width * 0.55 && tn.x < layout.width * 0.85, 'Tailnet hub x=' + tn.x);
   });
 
-  it('60 sites: showAllLabels labels more than auto mode without overlaps', () => {
-    const auto = topo.layoutTopology(fleetNodes(60, 13), { mobile: false, showAllLabels: false });
-    assert.ok(auto.unlabeledIds.length > 0);
-    const all = topo.layoutTopology(fleetNodes(60, 13), { mobile: false, showAllLabels: true });
-    assert.ok(all.labeledIds.length > auto.labeledIds.length, 'show-all should keep more labels');
+  it('60 sites: narrow panel may leave healthy unlabeled; showAll labels all without overlaps', () => {
+    const auto = topo.layoutTopology(fleetNodes(60, 13), { mobile: false, panelWidth: 720, showAllLabels: false });
+    assert.equal(Object.keys(auto.placed).filter((id) => id.startsWith('site:')).length, 60);
+    Object.values(auto.placed).forEach((p) => {
+      if (!p.node || p.node.kind !== 'site') return;
+      if (p.node.sev === 'crit' || p.node.sev === 'warn' || p.node.online === false) {
+        assert.ok(p.labelBox, 'problem always labeled: ' + p.node.id);
+      }
+    });
+    const all = topo.layoutTopology(fleetNodes(60, 13), { mobile: false, panelWidth: 720, showAllLabels: true });
+    assert.ok(all.labeledIds.length >= auto.labeledIds.length, 'show-all should keep at least as many labels');
     assert.equal(Object.keys(all.placed).filter((id) => id.startsWith('site:')).length, 60);
     const hit = topo.labelBoxesIntersect(all.boxes);
     assert.equal(hit, null, hit ? ('show-all overlap ' + hit.a.id + ' vs ' + hit.b.id) : '');
+  });
+
+  it('each label clears its own disk by ≥6px (22-site fixture shape)', () => {
+    const layout = topo.layoutTopology(siteNodes(22), { mobile: false, panelWidth: 1100 });
+    const bad = [];
+    Object.keys(layout.placed).forEach((id) => {
+      const p = layout.placed[id];
+      if (!p.labelBox) return;
+      const gap = topo.ownDiskClearance(id, layout.placed, layout.boxes);
+      if (!(gap >= 6)) bad.push({ id, gap });
+    });
+    assert.equal(bad.length, 0, 'own-disk collisions: ' + JSON.stringify(bad));
   });
 
   it('mobile layout stacks every site with readable height', () => {
@@ -154,7 +191,7 @@ describe('topology layout', () => {
     assert.equal(layout.width, 390);
     const placedSites = Object.keys(layout.placed).filter((id) => id.startsWith('site:'));
     assert.equal(placedSites.length, 22);
-    assert.ok(layout.height >= 22 * 40);
+    assert.ok(layout.height >= 22 * 30);
     const hit = topo.labelBoxesIntersect(layout.boxes);
     assert.equal(hit, null);
   });

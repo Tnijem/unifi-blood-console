@@ -1741,11 +1741,11 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   margin-bottom: 4px;
 }
 
-/* Topology map — tall enough that viewBox labels (~12px) render ≥10px at 1024/1440 */
+/* Topology map — height follows SVG content; no max-height clamp (that shrank labels) */
 .topology-map {
   position: relative;
-  min-height: 420px;
-  max-height: min(720px, 70vh);
+  min-height: 0;
+  max-height: none;
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
@@ -1754,9 +1754,9 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 .topology-svg {
   display: block;
   width: 100%;
-  height: 100%;
-  max-height: min(720px, 70vh);
-  min-height: 420px;
+  height: auto;
+  max-height: none;
+  min-height: 0;
 }
 .topology-link {
   fill: none;
@@ -1789,11 +1789,13 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 .topology-node-label {
   fill: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 17px;
+  /* ≥11px when viewBox width ≈ panel width (no height clamp shrinking text) */
+  font-size: 12px;
   font-weight: 600;
   pointer-events: none;
 }
 .topology-node-kind {
+  /* Retained for older markup; labels no longer render a kind caption */
   fill: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 9px;
@@ -1829,11 +1831,21 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   filter: drop-shadow(0 0 0 2px var(--bg-canvas));
 }
 
-/* Device / host cards */
+/* Device / host cards — 4–5 columns at desktop so the CPU note is not a card slot */
 .device-card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+  align-items: start;
+}
+@media (max-width: 1399px) {
+  .device-card-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 1024px) {
+  .device-card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .device-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .device-card-art { display: none; }
 .device-card {
@@ -2186,18 +2198,14 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   .topology-packet { display: none; }
 }
 
-@media (max-width: 1199px) {
-  .device-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 1024px) {
   .lm-panel { grid-template-columns: 1fr; }
   .traffic-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 850px) {
-  .device-card-grid { grid-template-columns: 1fr; }
   .agent-row { grid-template-columns: minmax(0, 1fr) auto; }
   .agent-meta { grid-column: 1 / -1; }
-  .topology-map, .topology-svg { min-height: 280px; }
+  .topology-map { min-height: 0; }
 }
 @media (max-width: 640px) {
   #view-devices { gap: 16px; }
@@ -2262,7 +2270,67 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 }
 [data-skin="hifi"] .section-controls .filter-chips { min-width: 0; }
 
-/* Compact site cards (sparkline + gateway status embedded) */
+/* Problem site cards: 5 columns at 1440, 3–4 at tablet */
+.site-grid-problems {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+  margin-bottom: 12px;
+}
+@media (max-width: 1399px) {
+  .site-grid-problems { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 1100px) {
+  .site-grid-problems { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .site-grid-problems { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .site-grid-problems { grid-template-columns: 1fr; }
+}
+
+/* Healthy sites: compact one-line block, separate from problem cards */
+.sites-healthy-block { margin-top: 4px; }
+.sites-healthy-head { margin: 0 0 8px; }
+.site-grid-healthy {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  align-items: start;
+}
+@media (max-width: 1399px) {
+  .site-grid-healthy { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .site-grid-healthy { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .site-grid-healthy { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.site-card-oneline {
+  padding: 6px 10px;
+  gap: 0;
+  min-height: 0;
+}
+.site-card-oneline .site-card-head { align-items: center; }
+.site-card-oneline .site-hw-compact {
+  display: block;
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.site-card-oneline .site-name {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Legacy compact grid class kept for older markup */
 .site-grid-compact {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
@@ -2271,8 +2339,18 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   .site-grid-compact { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .site-card-compact {
-  padding: 8px 10px 6px;
-  gap: 6px;
+  padding: 6px 8px 5px;
+  gap: 4px;
+}
+.site-card-problem .site-spark .sparkline { height: 22px; }
+.site-card-problem .site-footer { margin-top: 0; }
+.site-card-problem .site-name { font-size: 12px; }
+.site-card-problem .site-hw { font-size: 10px; }
+.site-card-dense { padding: 5px 8px 4px; gap: 3px; }
+.site-footer-dense {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0;
 }
 .kpi-strip-compact {
   grid-template-columns: repeat(4, minmax(2.6rem, 1fr));
@@ -2311,8 +2389,6 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   font-size: 12px;
 }
 
-/* Healthy sites: compact rows by default; problem sites stay full cards.
-   Toggle `.sites-show-all-cards` (remembered) to expand every site. */
 .topology-summary-toggle { display: none; }
 .sites-view-toggle {
   display: inline-flex;
@@ -2324,32 +2400,21 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 .sites-view-toggle .btn {
   min-height: 32px;
 }
-#sites-container:not(.sites-show-all-cards) .site-card-healthy[data-compact-collapsible="1"]:not(.is-expanded) .site-card-expand,
-#sites-container:not(.sites-show-all-cards) .site-card-healthy[data-compact-collapsible="1"]:not(.is-expanded) .site-spark {
-  display: none;
-}
-#sites-container:not(.sites-show-all-cards) .site-card-healthy[data-compact-collapsible="1"] {
-  padding: 6px 10px;
-  gap: 2px;
-}
-#sites-container:not(.sites-show-all-cards) .site-card-healthy[data-compact-collapsible="1"] .site-card-head {
-  cursor: pointer;
-}
-#sites-container:not(.sites-show-all-cards) .site-card-healthy[data-compact-collapsible="1"] .site-hw {
-  display: none;
-}
-#sites-container:not(.sites-show-all-cards) .site-grid-compact {
-  grid-template-columns: 1fr;
-  align-items: start;
-}
-@media (min-width: 900px) {
-  #sites-container:not(.sites-show-all-cards) .site-grid-compact {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+/* Phone: problem cards are ~two lines; details expand on tap */
+@media (max-width: 640px) {
+  .site-card-problem:not(.is-expanded) .site-card-expand {
+    display: none;
   }
-}
-@media (min-width: 1280px) {
-  #sites-container:not(.sites-show-all-cards) .site-grid-compact {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .site-card-problem:not(.is-expanded) {
+    padding: 8px 10px;
+    gap: 2px;
+  }
+  .site-card-problem:not(.is-expanded) .site-hw {
+    display: none;
+  }
+  .site-card-problem .site-card-head {
+    cursor: pointer;
   }
 }
 .device-card.is-compact-metrics {
@@ -2384,9 +2449,6 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   line-height: 1.35;
 }
 @media (max-width: 640px) {
-  #sites-container:not(.sites-show-all-cards) .site-grid-compact {
-    grid-template-columns: 1fr;
-  }
   .topology-map.topo-collapsed-mobile {
     display: none;
   }
@@ -2599,19 +2661,12 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
 }
 
 @media (max-width: 1199px) {
-  .site-grid-compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .agent-card-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 1024px) {
-  /* Keep 3 columns at tablet widths so Devices height stays near desktop */
-  .site-grid-compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .status-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 850px) {
-  .site-grid-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 640px) {
-  .site-grid-compact { grid-template-columns: 1fr; }
   .status-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .agent-stats { grid-template-columns: 1fr; }
   .topology-map.topo-mobile { border-radius: var(--radius-md); }
