@@ -2953,3 +2953,100 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   .firmware-update-btn { min-height: 44px; min-width: 44px; }
   .firmware-modal-foot { flex-wrap: wrap; }
 }
+
+/* Tailnet SSH IP control */
+.ssh-ip-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  vertical-align: baseline;
+}
+.ssh-ip-btn,
+.ssh-ip-menu {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--accent-cyan, var(--text-primary));
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.2;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 4px 6px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  border-radius: 4px;
+}
+.ssh-ip-btn:hover,
+.ssh-ip-menu:hover,
+.ssh-ip-btn:focus-visible,
+.ssh-ip-menu:focus-visible {
+  border-color: var(--border-strong);
+  background: var(--bg-inset);
+  outline: none;
+}
+.ssh-ip-menu {
+  text-decoration: none;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+}
+.ssh-ip-plain { color: var(--text-secondary); }
+.ssh-popover {
+  position: fixed;
+  z-index: 80;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  padding: 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background: var(--bg-elevated, var(--bg-panel));
+  color: var(--text-primary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+.ssh-popover-hint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.ssh-popover-label {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+}
+.ssh-user-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  font: inherit;
+  margin-bottom: 10px;
+}
+.ssh-popover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ssh-popover-actions .ssh-action {
+  min-height: 44px;
+  min-width: 44px;
+  flex: 1 1 auto;
+}
+@media (max-width: 640px) {
+  .ssh-ip-btn,
+  .ssh-ip-menu {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .device-card-meta .ssh-ip-control {
+    display: inline-flex;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}

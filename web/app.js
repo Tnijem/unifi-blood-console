@@ -1329,6 +1329,7 @@
         '<thead><tr>' + thead + '</tr></thead>' +
         '<tbody>' + tbody + '</tbody>' +
       '</table>';
+    if (window.UniFiTailnetSsh) window.UniFiTailnetSsh.bindRoot(hostEl);
 
     // Sort clicks
     hostEl.querySelectorAll('[data-sort]').forEach((btn) => {
@@ -1742,11 +1743,12 @@
       return;
     }
     el.hidden = false;
-    const skip = new Set(['id', 'hostId', 'sev', 'isOnline', 'hasUpdate', 'apps']);
+    const skip = new Set(['id', 'hostId', 'sev', 'isOnline', 'hasUpdate', 'apps', 'addresses', 'nodeId', 'online', 'os', 'raw']);
     const entries = Object.entries(row).filter(([k, v]) => !skip.has(k) && v !== '' && v !== null && v !== undefined);
     const fwBtn = (row.hasUpdate && window.UniFiFirmwareUpdates)
       ? window.UniFiFirmwareUpdates.renderDeviceUpdateButton(row)
       : '';
+    const sshIp = !!(window.UniFiTailnetSsh && row.ip && (row.nodeId || row.kind === 'tailnet' || String(row.id || '').startsWith('tn:') || String(row.id || '').startsWith('peer:')));
     el.innerHTML =
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border-subtle);padding-bottom:8px">' +
         '<strong style="font-size:14px">' + esc(row.name || 'Details') + '</strong>' +
@@ -1754,12 +1756,27 @@
       '</div>' +
       (fwBtn ? '<div class="firmware-detail-action">' + fwBtn + '</div>' : '') +
       '<div class="detail-kv">' +
-        entries.map(([k, v]) => (
-          '<span class="detail-k">' + esc(detailLabel(k)) + '</span>' +
-          '<span class="detail-v">' + esc(String((k === 'startupTime' || k === 'adoptionTime') ? fmtDateTimeET(v) : humanizeValue(v))) + '</span>'
-        )).join('') +
+        entries.map(([k, v]) => {
+          let valHtml;
+          if (k === 'ip' && sshIp) {
+            valHtml = window.UniFiTailnetSsh.renderIpControl({
+              nodeId: row.nodeId || String(row.id || '').replace(/^(tn:|peer:)/, ''),
+              ip: row.ip,
+              addresses: row.addresses,
+              os: row.os || row.model,
+              online: row.online !== false && String(row.status || '').toLowerCase() !== 'offline',
+            });
+          } else {
+            valHtml = esc(String((k === 'startupTime' || k === 'adoptionTime') ? fmtDateTimeET(v) : humanizeValue(v)));
+          }
+          return (
+            '<span class="detail-k">' + esc(detailLabel(k)) + '</span>' +
+            '<span class="detail-v">' + valHtml + '</span>'
+          );
+        }).join('') +
       '</div>' +
       cloudLinksForRowHtml(row);
+    if (window.UniFiTailnetSsh) window.UniFiTailnetSsh.bindRoot(el);
   }
 
   // Deep links for the inspected object's site/host: only the apps that host runs.
@@ -2319,10 +2336,36 @@
     topoMotion.raf = requestAnimationFrame(tick);
   }
 
+  function enrichTopologyTailnetIps(graph) {
+    if (!graph || !asArray(graph.nodes).length) return graph;
+    const byId = new Map();
+    asArray(state.homelab.tailnet && state.homelab.tailnet.devices).forEach((d) => {
+      const id = String(d.id || d.name || '');
+      if (id) byId.set(id, d);
+      if (d.name) byId.set(String(d.name), d);
+    });
+    graph.nodes.forEach((n) => {
+      if (!n || n.kind !== 'tailnet') return;
+      if (n.id === 'tailnet-hub') return;
+      const key = String(n.nodeId || n.id || '').replace(/^peer:/, '');
+      const d = byId.get(key) || byId.get(String(n.name || ''));
+      if (!d) return;
+      const addresses = asArray(d.addresses).map(String).filter(Boolean);
+      const ip = d.ipv4 || d.ip || addresses[0] || n.ip || '';
+      n.nodeId = String(d.id || n.nodeId || key);
+      n.ip = ip;
+      n.ipv4 = ip;
+      n.addresses = addresses.length ? addresses : asArray(n.addresses);
+      n.os = d.os || d.osName || n.os || '';
+      if (!n.raw) n.raw = d;
+    });
+    return graph;
+  }
+
   function topologyGraph() {
     const raw = state.homelab.topology;
-    if (raw && asArray(raw.nodes).length) return raw;
-    return synthesizeTopology();
+    if (raw && asArray(raw.nodes).length) return enrichTopologyTailnetIps(raw);
+    return enrichTopologyTailnetIps(synthesizeTopology());
   }
 
   function asArray(v) {
@@ -2577,13 +2620,21 @@
       tailDevs.forEach((d, i) => {
         const id = 'peer:' + (d.id || d.name || i);
         const online = d.online !== false && String(d.connectionType || '').toLowerCase() !== 'offline';
+        const addresses = asArray(d.addresses).map(String).filter(Boolean);
+        const ip = d.ipv4 || d.ip || addresses[0] || '';
         nodes.push({
           id,
           name: d.name || d.hostname || 'Tailnet host',
           kind: 'tailnet',
           status: online ? 'online' : 'offline',
           online,
-          site: 'Tailnet'
+          site: 'Tailnet',
+          nodeId: String(d.id || d.name || ('peer-' + i)),
+          ip,
+          ipv4: ip,
+          addresses,
+          os: d.os || d.osName || '',
+          raw: d
         });
         links.push({
           id: 'tn:' + id,
@@ -3030,24 +3081,47 @@
           return;
         }
       }
+      const addresses = asArray(n.addresses || (n.raw && n.raw.addresses)).map(String).filter(Boolean);
+      const ip = n.ip || n.ipv4 || (n.raw && (n.raw.ip || n.raw.ipv4)) || addresses[0] || '—';
+      const os = n.os || (n.raw && (n.raw.os || n.raw.osName)) || '';
+      const nodeId = n.nodeId || (n.raw && n.raw.id) || String(n.id || '').replace(/^peer:/, '');
+      const isTail = n.kind === 'tailnet' || String(n.id || '').startsWith('peer:');
       openModal({
         title: n.name,
         context: 'Topology node · ' + n.kind,
         rows: [{
           id: n.id,
+          nodeId: nodeId,
           name: n.name,
           site: n.site || n.kind,
           status: n.online ? 'Online' : 'Offline',
           sev: n.online ? 'ok' : 'crit',
           kind: n.kind,
-          ip: (n.raw && (n.raw.ip || n.raw.ipv4)) || '—',
-          version: (n.raw && (n.raw.os || n.raw.version)) || '—'
+          ip: ip,
+          addresses: addresses,
+          os: os,
+          online: !!n.online,
+          version: os || (n.raw && n.raw.version) || '—'
         }],
         columns: [
           { key: 'name', label: 'Node', width: 180 },
           { key: 'status', label: 'Status', width: 120, render: (r) => statusMeta(r.sev, r.status) },
           { key: 'kind', label: 'Type', width: 110 },
-          { key: 'ip', label: 'Address', width: 140, mono: true }
+          {
+            key: 'ip',
+            label: 'Address',
+            width: 160,
+            mono: true,
+            render: (r) => (isTail && window.UniFiTailnetSsh
+              ? window.UniFiTailnetSsh.renderIpControl({
+                  nodeId: r.nodeId,
+                  ip: r.ip,
+                  addresses: r.addresses,
+                  os: r.os,
+                  online: r.online !== false,
+                })
+              : esc(r.ip || '—'))
+          }
         ]
       });
     };
@@ -3113,8 +3187,11 @@
       const uptime = uptimeM.value;
       const hasMetrics = cpu !== null || ram !== null || storage !== null || uptime !== null;
       const metricReason = cpuM.reason || ramM.reason || storageM.reason || uptimeM.reason;
+      const addresses = asArray(d.addresses).map(String).filter(Boolean);
+      const ip = d.ipv4 || d.ip || addresses[0] || '—';
       return {
         id: 'tn:' + (d.id || d.name || i),
+        nodeId: String(d.id || d.name || ('peer-' + i)),
         kind: 'tailnet',
         typeLabel: 'Tailnet host',
         name: d.name || d.hostname || 'Tailnet host',
@@ -3122,7 +3199,10 @@
         status: online ? 'Online' : 'Offline',
         sev: online ? 'ok' : 'crit',
         connectionType,
-        ip: d.ipv4 || d.ip || (asArray(d.addresses)[0]) || '—',
+        online: !!online,
+        ip,
+        addresses,
+        os: d.os || d.osName || '',
         model: d.os || d.osName || 'Tailnet',
         version: d.version || '—',
         metrics: hasMetrics ? { cpu, ram, storage, uptime } : null,
@@ -3269,25 +3349,38 @@
         '</div>';
       }
       return (
-        '<button type="button" class="device-card' + (compact ? ' is-compact-metrics' : '') + '" data-card-id="' + esc(c.id) + '" title="Inspect ' + esc(c.name) + '">' +
+        '<div class="device-card' + (compact ? ' is-compact-metrics' : '') + '" data-card-id="' + esc(c.id) +
+          '" role="button" tabindex="0" title="Inspect ' + esc(c.name) + '">' +
           (compact ? '' : '<div class="device-card-art" aria-hidden="true">' + deviceCardArt(c) + '</div>') +
           '<div class="device-card-head">' +
             '<div style="min-width:0">' +
               '<div class="device-card-type">' + esc(c.typeLabel) + '</div>' +
               '<div class="device-card-name">' + esc(c.name) + '</div>' +
-              '<div class="device-card-meta">' + esc(c.model) + ' · ' + esc(c.ip) + '</div>' +
+              '<div class="device-card-meta">' + esc(c.model) + ' · ' +
+                (window.UniFiTailnetSsh
+                  ? window.UniFiTailnetSsh.renderIpControl({
+                      nodeId: c.nodeId,
+                      ip: c.ip,
+                      addresses: c.addresses,
+                      os: c.os,
+                      online: c.online,
+                    })
+                  : esc(c.ip)) +
+              '</div>' +
             '</div>' +
             statusMeta(c.sev, c.status) +
           '</div>' +
           '<div class="device-card-meta">Connection · ' + esc(c.connectionType) + '</div>' +
           metricsHtml +
-        '</button>'
+        '</div>'
       );
     }).join('');
     updateRobbiePageSub();
+    if (window.UniFiTailnetSsh) window.UniFiTailnetSsh.bindRoot(grid);
 
     grid.querySelectorAll('[data-card-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      const openCard = (ev) => {
+        if (ev.target.closest && ev.target.closest('[data-ssh-root]')) return;
         const card = filtered.find((c) => c.id === btn.getAttribute('data-card-id'));
         if (!card) return;
         if (card.kind === 'gateway' && card.hostId) {
@@ -3300,6 +3393,7 @@
           context: card.typeLabel + ' · ' + card.connectionType,
           rows: [{
             id: card.id,
+            nodeId: card.nodeId,
             name: card.name,
             site: card.site,
             status: card.status,
@@ -3307,6 +3401,9 @@
             kind: card.typeLabel,
             model: card.model,
             ip: card.ip,
+            addresses: card.addresses,
+            os: card.os,
+            online: card.online,
             version: card.version,
             connectionType: card.connectionType,
             cpu: m.cpu != null ? m.cpu : null,
@@ -3319,7 +3416,21 @@
             { key: 'name', label: 'Host', width: 180 },
             { key: 'status', label: 'Status', width: 120, render: (r) => statusMeta(r.sev, r.status) },
             { key: 'kind', label: 'Type', width: 130 },
-            { key: 'ip', label: 'Address', width: 140, mono: true },
+            {
+              key: 'ip',
+              label: 'Address',
+              width: 160,
+              mono: true,
+              render: (r) => (window.UniFiTailnetSsh
+                ? window.UniFiTailnetSsh.renderIpControl({
+                    nodeId: r.nodeId || String(r.id || '').replace(/^tn:/, ''),
+                    ip: r.ip,
+                    addresses: r.addresses,
+                    os: r.os || r.model,
+                    online: r.online !== false && String(r.status || '').toLowerCase() !== 'offline',
+                  })
+                : esc(r.ip || '—'))
+            },
             { key: 'model', label: 'System', width: 140, mono: true },
             { key: 'cpu', label: 'CPU', width: 72, num: true, render: (r) => r.cpu == null ? '—' : (Math.round(r.cpu) + '%') },
             { key: 'ram', label: 'RAM', width: 72, num: true, render: (r) => r.ram == null ? '—' : (Math.round(r.ram) + '%') },
@@ -3328,6 +3439,14 @@
             { key: 'detail', label: 'Notes', width: 180 }
           ]
         });
+      };
+      btn.addEventListener('click', openCard);
+      btn.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          if (ev.target.closest && ev.target.closest('[data-ssh-root]')) return;
+          ev.preventDefault();
+          openCard(ev);
+        }
       });
     });
   }
@@ -3863,6 +3982,13 @@
       onActivityRefresh: () => {
         if (state.view === 'activity') renderActivity();
       },
+    });
+  }
+
+  if (window.UniFiTailnetSsh && typeof window.UniFiTailnetSsh.init === 'function') {
+    window.UniFiTailnetSsh.init({
+      isDemoMode: isDemoMode,
+      esc: esc,
     });
   }
 
