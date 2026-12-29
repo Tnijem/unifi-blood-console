@@ -9,10 +9,32 @@
   const state = {
     raw: null,
     scope: 'all',
+    view: 'devices',
     siteView: 'cards',
     siteFilter: '',
     siteTableSort: { key: 'name', dir: 'asc' },
     siteColWidths: {},
+    deviceFilter: 'all',
+    deviceSearch: '',
+    agentsView: 'list',
+    agentsTableSort: { key: 'name', dir: 'asc' },
+    agentsColWidths: {},
+    homelab: {
+      topology: null,
+      topologyReason: '',
+      tailnet: null,
+      tailnetReason: '',
+      traffic: null,
+      trafficReason: '',
+      agents: null,
+      agentsReason: '',
+      activity: null,
+      activityReason: '',
+      lmstudio: null,
+      lmReason: '',
+      selectedModel: '',
+      speed: { running: false, tokensPerSec: null, loadTimeMs: null, reason: '', model: '' }
+    },
     modal: {
       open: false,
       title: '',
@@ -269,9 +291,33 @@
 
   const UNIFI_CLOUD = 'https://unifi.ui.com';
 
+  function demoCookieOn() {
+    try {
+      return document.cookie.split(';').some((c) => c.trim() === 'unifi_console_demo=1');
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function demoQueryOn() {
+    try {
+      return new URLSearchParams(location.search).get('demo') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
   function isDemoMode() {
     const rt = (state.raw && state.raw.runtime) || {};
-    return rt.demoMode === true;
+    return rt.demoMode === true || demoCookieOn() || demoQueryOn();
+  }
+
+  function prefersReducedMotion() {
+    try {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch (e) {
+      return false;
+    }
   }
 
   // Which UniFi apps a host runs, from Site Manager host controllers (installed apps).
@@ -605,8 +651,14 @@
     if (pillText) {
       pillText.textContent = 'BLOOD v' + (rt.version || '0.0.25') + ' · ' + fmtBytes(rt.binaryBytes) + ' · ' + (rt.pollMs || 0) + ' ms';
     }
+    const demoOn = isDemoMode();
     const demoTag = $('demo-tag');
-    if (demoTag) demoTag.hidden = !rt.demoMode;
+    if (demoTag) demoTag.hidden = !demoOn;
+    const demoToggle = $('demo-toggle');
+    if (demoToggle) {
+      demoToggle.setAttribute('aria-pressed', String(demoOn));
+      demoToggle.textContent = demoOn ? 'Demo mode on' : 'Demo mode';
+    }
     const upd = $('updated-text');
     if (upd) {
       upd.textContent = 'Updated ' + fmtTimeET(rt.lastPollEpoch);
@@ -1412,6 +1464,31 @@
     });
   }
 
+  function applyView() {
+    const devices = state.view === 'devices';
+    const viewDevices = $('view-devices');
+    const viewAgents = $('view-agents');
+    const viewActivity = $('view-activity');
+    if (viewDevices) viewDevices.hidden = !devices;
+    if (viewAgents) viewAgents.hidden = state.view !== 'agents';
+    if (viewActivity) viewActivity.hidden = state.view !== 'activity';
+    const scopeSwitch = $('scope-switch');
+    if (scopeSwitch) scopeSwitch.hidden = !devices;
+    const tabs = $('view-switch');
+    if (tabs) {
+      tabs.querySelectorAll('[data-view]').forEach((b) => {
+        const act = b.getAttribute('data-view') === state.view;
+        b.classList.toggle('active', act);
+        b.setAttribute('aria-selected', String(act));
+        b.setAttribute('aria-pressed', String(act));
+      });
+    }
+    if (devices) applyScope();
+    if (state.view === 'agents' && typeof renderAgents === 'function') renderAgents();
+    if (state.view === 'activity' && typeof renderActivity === 'function') renderActivity();
+    if (devices && typeof startTopologyMotion === 'function') startTopologyMotion();
+  }
+
   function applyScope() {
     $('section-sites').hidden = state.scope === 'protect';
     $('section-protect').hidden = state.scope === 'sites';
@@ -1426,14 +1503,28 @@
     const btn = $('refresh-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'Polling…'; }
     try {
-      const resp = await fetch('/api/overview' + (force ? '?refresh=1' : ''));
+      const resp = await fetch('/api/overview' + (force ? '?refresh=1' : ''), { credentials: 'same-origin' });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const demoHeader = resp.headers.get('X-Demo-Mode');
       state.raw = await resp.json();
+      if (demoHeader === '1' || demoHeader === 'true') {
+        state.raw.runtime = state.raw.runtime || {};
+        state.raw.runtime.demoMode = true;
+      }
       normalizeData(state.raw);
       renderHeader();
       renderGauges();
       renderSites();
       renderProtectAndAccess();
+      state.homelab.topology = null;
+      state.homelab.tailnet = null;
+      state.homelab.traffic = null;
+      state.homelab.agents = null;
+      state.homelab.activity = null;
+      if (typeof ingestHomelabFromOverview === 'function') ingestHomelabFromOverview(state.raw);
+      if (typeof loadHomelabFeeds === 'function') await loadHomelabFeeds(force);
+      if (typeof renderHomelab === 'function') renderHomelab();
+      applyView();
     } catch (err) {
       $('updated-text').textContent = 'Poll failed: ' + err.message;
     } finally {
@@ -1468,6 +1559,72 @@
 
   $('refresh-btn').addEventListener('click', () => loadOverview(true));
   $('runtime-pill').addEventListener('click', openRuntimeModal);
+
+  const viewSwitch = $('view-switch');
+  if (viewSwitch) {
+    viewSwitch.querySelectorAll('[data-view]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.view = b.getAttribute('data-view') || 'devices';
+        applyView();
+      });
+    });
+    viewSwitch.addEventListener('keydown', (ev) => {
+      const tabs = Array.from(viewSwitch.querySelectorAll('[data-view]'));
+      const idx = tabs.indexOf(document.activeElement);
+      if (idx < 0) return;
+      if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+        ev.preventDefault();
+        const next = ev.key === 'ArrowRight' ? (idx + 1) % tabs.length : (idx - 1 + tabs.length) % tabs.length;
+        tabs[next].focus();
+        tabs[next].click();
+      }
+    });
+  }
+
+  const demoToggle = $('demo-toggle');
+  if (demoToggle) {
+    demoToggle.addEventListener('click', () => {
+      const turningOn = !isDemoMode();
+      try {
+        if (turningOn) {
+          document.cookie = 'unifi_console_demo=1; path=/; SameSite=Lax';
+        } else {
+          document.cookie = 'unifi_console_demo=; path=/; Max-Age=0; SameSite=Lax';
+        }
+      } catch (e) {}
+      try {
+        const url = new URL(location.href);
+        if (turningOn) url.searchParams.set('demo', '1');
+        else url.searchParams.delete('demo');
+        location.assign(url.pathname + url.search + url.hash);
+      } catch (e) {
+        location.reload();
+      }
+    });
+  }
+
+  const deviceSearch = $('device-search-input');
+  if (deviceSearch) {
+    deviceSearch.addEventListener('input', (ev) => {
+      state.deviceSearch = ev.target.value;
+      if (typeof renderDeviceCards === 'function') renderDeviceCards();
+    });
+  }
+
+  const agentsViewSwitch = $('agents-view-switch');
+  if (agentsViewSwitch) {
+    agentsViewSwitch.querySelectorAll('[data-agents-view]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.agentsView = b.getAttribute('data-agents-view') || 'list';
+        agentsViewSwitch.querySelectorAll('[data-agents-view]').forEach((x) => {
+          const act = x.getAttribute('data-agents-view') === state.agentsView;
+          x.classList.toggle('active', act);
+          x.setAttribute('aria-pressed', String(act));
+        });
+        if (typeof renderAgents === 'function') renderAgents();
+      });
+    });
+  }
   $('quick-find-btn').addEventListener('click', () =>
     openDevicesModal('Quick Inspect — All Fleet Devices', 'All Sites', state.model.devices)
   );
@@ -1591,5 +1748,1079 @@
   }
   syncSkinSwitch();
 
+  // ---- Homelab feeds: topology, tailnet, traffic, agents, activity, LM Studio ----
+  const topoMotion = { raf: 0, packets: [], links: [], running: false };
+
+  function asArray(v) {
+    return Array.isArray(v) ? v : [];
+  }
+
+  function numOrNull(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function fmtRate(bps) {
+    const n = Number(bps);
+    if (!Number.isFinite(n) || n <= 0) return '0 B/s';
+    if (n < 1024) return n.toFixed(0) + ' B/s';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB/s';
+    return (n / (1024 * 1024)).toFixed(2) + ' MB/s';
+  }
+
+  function fmtUptime(sec) {
+    const n = Number(sec);
+    if (!Number.isFinite(n) || n < 0) return '—';
+    const d = Math.floor(n / 86400);
+    const h = Math.floor((n % 86400) / 3600);
+    const m = Math.floor((n % 3600) / 60);
+    if (d > 0) return d + 'd ' + h + 'h';
+    if (h > 0) return h + 'h ' + m + 'm';
+    return m + 'm';
+  }
+
+  function seriesValues(series, keyA, keyB) {
+    if (series && !Array.isArray(series) && typeof series === 'object') {
+      const nested = series[keyA] || series[keyB] || series.values;
+      if (nested) return seriesValues(nested, keyA, keyB);
+    }
+    const rows = asArray(series);
+    return rows.map((p) => {
+      if (typeof p === 'number') return p;
+      if (!p || typeof p !== 'object') return 0;
+      const v = p[keyA] ?? p[keyB] ?? p.value ?? p.v ?? p.y;
+      return Number(v) || 0;
+    });
+  }
+
+  async function fetchJson(path, opts) {
+    try {
+      const resp = await fetch(path, Object.assign({ credentials: 'same-origin' }, opts || {}));
+      if (resp.status === 404 || resp.status === 405) {
+        return { ok: false, status: resp.status, reason: path + ' is not available (' + resp.status + ')' };
+      }
+      if (!resp.ok) {
+        return { ok: false, status: resp.status, reason: path + ' returned HTTP ' + resp.status };
+      }
+      const data = await resp.json();
+      return { ok: true, status: resp.status, data, demoHeader: resp.headers.get('X-Demo-Mode') };
+    } catch (err) {
+      return { ok: false, status: 0, reason: path + ' could not be reached (' + (err && err.message ? err.message : 'network error') + ')' };
+    }
+  }
+
+  function looksLikeOverview(data) {
+    return Boolean(data && (data.hosts || data.sites || data.runtime) && !data.nodes && !data.devices && !data.items && !data.events && !data.models);
+  }
+
+  function pickEmbedded(overview, key) {
+    if (!overview || typeof overview !== 'object') return null;
+    if (overview[key] && typeof overview[key] === 'object') return overview[key];
+    return null;
+  }
+
+  function ingestHomelabFromOverview(overview) {
+    const h = state.homelab;
+    const topo = pickEmbedded(overview, 'topology');
+    if (topo && (topo.nodes || topo.links)) {
+      h.topology = topo;
+      h.topologyReason = '';
+    }
+    const tail = pickEmbedded(overview, 'tailnet');
+    if (tail) {
+      h.tailnet = tail;
+      h.tailnetReason = tail.reason || '';
+    }
+    const traffic = pickEmbedded(overview, 'traffic');
+    if (traffic) {
+      h.traffic = traffic;
+      h.trafficReason = '';
+    }
+    const agents = pickEmbedded(overview, 'agents');
+    if (agents) {
+      h.agents = agents;
+      h.agentsReason = '';
+    }
+    const activity = pickEmbedded(overview, 'activity');
+    if (activity) {
+      h.activity = activity;
+      h.activityReason = '';
+    }
+    const sources = overview && overview.sources;
+    if (sources && typeof sources === 'object') {
+      if (!h.topology && sources.topology && sources.topology.reason) h.topologyReason = sources.topology.reason;
+      if (!h.tailnet && sources.tailnet && sources.tailnet.reason) h.tailnetReason = sources.tailnet.reason;
+    }
+  }
+
+  async function loadHomelabFeeds() {
+    const h = state.homelab;
+    const jobs = [];
+
+    if (!h.topology) {
+      jobs.push(fetchJson('/api/topology').then((r) => {
+        if (r.ok && r.data && (r.data.nodes || r.data.links || (r.data.topology && r.data.topology.nodes))) {
+          h.topology = r.data.nodes ? r.data : r.data.topology;
+          h.topologyReason = '';
+        } else if (r.ok && looksLikeOverview(r.data) && r.data.topology) {
+          h.topology = r.data.topology;
+        } else {
+          h.topologyReason = (r.data && r.data.reason) || r.reason || 'Topology feed unavailable';
+        }
+      }));
+    }
+    if (!h.tailnet) {
+      jobs.push(fetchJson('/api/tailnet').then((r) => {
+        if (r.ok && r.data && (Array.isArray(r.data.devices) || r.data.configured !== undefined || r.data.tailnet)) {
+          h.tailnet = r.data.devices || r.data.configured !== undefined ? r.data : r.data.tailnet;
+          h.tailnetReason = h.tailnet.reason || '';
+        } else if (r.ok && looksLikeOverview(r.data) && r.data.tailnet) {
+          h.tailnet = r.data.tailnet;
+        } else {
+          h.tailnetReason = (r.data && r.data.reason) || r.reason || 'Tailnet feed unavailable';
+        }
+      }));
+    }
+    if (!h.traffic) {
+      jobs.push(fetchJson('/api/traffic').then((r) => {
+        if (r.ok && r.data && (r.data.sites || r.data.devices || r.data.traffic)) {
+          h.traffic = (r.data.sites || r.data.devices) ? r.data : r.data.traffic;
+        } else if (r.ok && looksLikeOverview(r.data) && r.data.traffic) {
+          h.traffic = r.data.traffic;
+        } else {
+          h.trafficReason = (r.data && r.data.reason) || r.reason || 'Traffic feed unavailable';
+        }
+      }));
+    }
+    if (!h.agents) {
+      jobs.push(fetchJson('/api/agents').then((r) => {
+        if (r.ok && r.data && (r.data.items || r.data.agents)) {
+          h.agents = r.data.items ? r.data : { items: r.data.agents };
+        } else if (r.ok && looksLikeOverview(r.data) && r.data.agents) {
+          h.agents = r.data.agents;
+        } else {
+          h.agentsReason = (r.data && r.data.reason) || r.reason || 'Agents feed unavailable';
+        }
+      }));
+    }
+    if (!h.activity) {
+      jobs.push(fetchJson('/api/activity').then((r) => {
+        if (r.ok && r.data && (r.data.events || r.data.activity)) {
+          h.activity = r.data.events ? r.data : r.data.activity;
+        } else if (r.ok && looksLikeOverview(r.data) && r.data.activity) {
+          h.activity = r.data.activity;
+        } else {
+          h.activityReason = (r.data && r.data.reason) || r.reason || 'Activity feed unavailable';
+        }
+      }));
+    }
+    jobs.push(fetchJson('/api/lmstudio/models').then((r) => {
+      if (r.ok && r.data && (Array.isArray(r.data.models) || r.data.configured !== undefined)) {
+        h.lmstudio = r.data;
+        h.lmReason = r.data.reason || '';
+      } else if (r.ok && looksLikeOverview(r.data)) {
+        h.lmstudio = { configured: false, models: [], reason: 'LM Studio models endpoint returned overview data' };
+        h.lmReason = h.lmstudio.reason;
+      } else {
+        h.lmstudio = { configured: false, models: [] };
+        h.lmReason = (r.data && r.data.reason) || r.reason || 'LM Studio is not reachable';
+      }
+    }));
+
+    await Promise.all(jobs);
+  }
+
+  function nodeOnline(n) {
+    if (!n) return false;
+    if (n.online === false || n.offline === true) return false;
+    const st = String(n.status || n.state || '').toLowerCase();
+    if (st === 'offline' || st === 'disconnected' || st === 'down') return false;
+    return true;
+  }
+
+  function nodeSev(n) {
+    if (!nodeOnline(n)) return 'crit';
+    const st = String(n.status || '').toLowerCase();
+    if (st === 'warn' || st === 'warning' || st === 'degraded' || st === 'unknown') return 'warn';
+    return 'ok';
+  }
+
+  function metricValue(m) {
+    if (m === null || m === undefined || m === '') return { value: null, reason: '' };
+    if (typeof m === 'number') return { value: Number.isFinite(m) ? m : null, reason: '' };
+    if (typeof m === 'object') {
+      if (m.available === false) return { value: null, reason: m.reason || 'unavailable' };
+      const v = numOrNull(m.value ?? m.pct ?? m.percent);
+      return { value: v, reason: v === null ? (m.reason || '') : '' };
+    }
+    return { value: numOrNull(m), reason: '' };
+  }
+
+  function fmtBytesLong(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return '—';
+    if (n < 1024) return n.toFixed(0) + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  }
+
+  function synthesizeTopology() {
+    const sites = (state.model && state.model.sites) || [];
+    const tailDevs = asArray(state.homelab.tailnet && state.homelab.tailnet.devices);
+    if (!sites.length && !tailDevs.length) return null;
+    const nodes = [{ id: 'wan-hub', name: 'WAN', kind: 'wan', status: 'online', online: true }];
+    const links = [];
+    sites.forEach((s) => {
+      nodes.push({
+        id: 'site:' + s.id,
+        name: s.name,
+        kind: 'site',
+        status: s.sev === 'crit' ? 'offline' : 'online',
+        online: s.sev !== 'crit',
+        hostId: s.hostId,
+        site: s.name,
+        sev: s.sev
+      });
+      links.push({
+        id: 'wan:' + s.id,
+        source: 'wan-hub',
+        target: 'site:' + s.id,
+        kind: 'wan',
+        bytesPerSec: Math.max(12000, (s.clients || 1) * 18000),
+        status: s.sev === 'crit' ? 'offline' : 'up'
+      });
+    });
+    tailDevs.forEach((d, i) => {
+      const id = 'tail:' + (d.id || d.name || i);
+      const online = d.online !== false && String(d.connectionType || d.connection || '').toLowerCase() !== 'offline';
+      nodes.push({
+        id,
+        name: d.name || d.hostname || 'Tailnet host',
+        kind: 'tailnet',
+        status: online ? 'online' : 'offline',
+        online,
+        site: d.site || 'Tailnet'
+      });
+      const anchor = sites[i % Math.max(sites.length, 1)];
+      links.push({
+        id: 'tn:' + id,
+        source: anchor ? ('site:' + anchor.id) : 'wan-hub',
+        target: id,
+        kind: 'tailnet',
+        bytesPerSec: Number(d.bytesPerSec || d.rxBytesPerSec || 8000) || 8000,
+        status: online ? 'up' : 'offline'
+      });
+    });
+    return { nodes, links, synthesized: true };
+  }
+
+  function layoutTopology(nodes) {
+    const w = 1000;
+    const h = 540;
+    const cx = w / 2;
+    const cy = h / 2 + 6;
+    const placed = {};
+    const hub = nodes.find((n) => n.id === 'tailnet-hub' || n.id === 'wan-hub' || String(n.kind || '').toLowerCase() === 'wan')
+      || { id: '__hub', name: 'WAN', kind: 'wan' };
+    const sites = nodes.filter((n) => String(n.kind || n.type || '').toLowerCase() === 'site');
+    const gateways = nodes.filter((n) => {
+      const k = String(n.kind || n.type || '').toLowerCase();
+      return k === 'gateway' || k === 'console';
+    });
+    const tails = nodes.filter((n) => {
+      if (n.id === hub.id) return false;
+      const k = String(n.kind || n.type || '').toLowerCase();
+      return k === 'tailnet' || k === 'host' || k === 'peer';
+    });
+    const rest = nodes.filter((n) => n.id !== hub.id && !sites.includes(n) && !gateways.includes(n) && !tails.includes(n));
+    placed[hub.id] = { x: cx, y: cy, node: hub };
+
+    function ring(list, radius, yScale) {
+      list.forEach((n, i) => {
+        const a = (-Math.PI / 2) + (i / Math.max(list.length, 1)) * Math.PI * 2;
+        placed[n.id] = {
+          x: cx + Math.cos(a) * radius,
+          y: cy + Math.sin(a) * radius * (yScale || 0.72),
+          node: n
+        };
+      });
+    }
+    ring(sites.length ? sites : rest, Math.min(150, 78 + sites.length * 3), 0.74);
+    ring(gateways, Math.min(188, 108 + gateways.length * 3), 0.78);
+    ring(tails, Math.min(228, 150 + tails.length * 5), 0.84);
+    if (!sites.length && rest.length) ring(rest, 120, 0.74);
+    nodes.forEach((n) => {
+      if (!placed[n.id]) {
+        placed[n.id] = { x: cx, y: cy, node: n };
+      }
+      if (Number.isFinite(n.x) && Number.isFinite(n.y)) {
+        placed[n.id].x = n.x;
+        placed[n.id].y = n.y;
+      }
+    });
+    return { placed, width: w, height: h, hubId: hub.id };
+  }
+
+  function stopTopologyMotion() {
+    topoMotion.running = false;
+    if (topoMotion.raf) cancelAnimationFrame(topoMotion.raf);
+    topoMotion.raf = 0;
+  }
+
+  function startTopologyMotion() {
+    stopTopologyMotion();
+    if (state.view !== 'devices') return;
+    if (prefersReducedMotion() || document.hidden) return;
+    const svg = document.querySelector('#topology-map .topology-svg');
+    if (!svg || !topoMotion.packets.length) return;
+    topoMotion.running = true;
+    let last = performance.now();
+    const tick = (now) => {
+      if (!topoMotion.running || document.hidden || state.view !== 'devices') {
+        stopTopologyMotion();
+        return;
+      }
+      const dt = Math.min(48, now - last) / 1000;
+      last = now;
+      topoMotion.packets.forEach((p) => {
+        p.t = (p.t + p.speed * dt) % 1;
+        const link = topoMotion.links[p.linkIdx];
+        if (!link) return;
+        const x = link.x1 + (link.x2 - link.x1) * p.t;
+        const y = link.y1 + (link.y2 - link.y1) * p.t;
+        p.el.setAttribute('cx', x.toFixed(1));
+        p.el.setAttribute('cy', y.toFixed(1));
+      });
+      topoMotion.raf = requestAnimationFrame(tick);
+    };
+    topoMotion.raf = requestAnimationFrame(tick);
+  }
+
+  function topologyGraph() {
+    const raw = state.homelab.topology;
+    if (raw && asArray(raw.nodes).length) return raw;
+    return synthesizeTopology();
+  }
+
+  function renderTopology() {
+    const host = $('topology-map');
+    const sub = $('topology-summary-sub');
+    if (!host) return;
+    stopTopologyMotion();
+    topoMotion.packets = [];
+    topoMotion.links = [];
+
+    const graph = topologyGraph();
+    if (!graph || !asArray(graph.nodes).length) {
+      host.removeAttribute('role');
+      host.innerHTML = '<div class="panel-empty"><strong>Topology unavailable</strong>' +
+        esc(state.homelab.topologyReason || 'No topology nodes were returned. Site Manager fleet data is also empty.') +
+        '</div>';
+      if (sub) sub.textContent = 'No map data';
+      return;
+    }
+
+    const nodes = asArray(graph.nodes).map((n, i) => ({
+      id: String(n.id || n.name || ('node-' + i)),
+      name: n.name || n.label || n.id || 'Node',
+      kind: String(n.kind || n.type || 'site').toLowerCase(),
+      status: n.status || (nodeOnline(n) ? 'online' : 'offline'),
+      online: nodeOnline(n),
+      hostId: n.hostId || n.siteId || '',
+      site: n.site || n.name,
+      raw: n
+    }));
+    const idSet = new Set(nodes.map((n) => n.id));
+    const links = asArray(graph.links).map((l, i) => ({
+      id: String(l.id || ('link-' + i)),
+      source: String(l.source || l.from || l.a || ''),
+      target: String(l.target || l.to || l.b || ''),
+      kind: String(l.kind || l.type || 'wan').toLowerCase(),
+      bytesPerSec: numOrNull(l.bytesPerSec ?? l.bps ?? l.rate) || 0,
+      status: String(l.status || 'up').toLowerCase()
+    })).filter((l) => idSet.has(l.source) && idSet.has(l.target));
+
+    const layout = layoutTopology(nodes);
+    const reduced = prefersReducedMotion();
+    const parts = [];
+    parts.push('<svg class="topology-svg" viewBox="0 0 ' + layout.width + ' ' + layout.height + '" role="group" aria-label="Fleet topology">');
+    links.forEach((l, idx) => {
+      const a = layout.placed[l.source];
+      const b = layout.placed[l.target];
+      if (!a || !b) return;
+      const srcNode = nodes.find((n) => n.id === l.source);
+      const dstNode = nodes.find((n) => n.id === l.target);
+      const linkDown = l.status === 'offline' || l.status === 'down' || l.status === 'disconnected';
+      const offline = linkDown || (srcNode && !srcNode.online) || (dstNode && !dstNode.online);
+      const cls = 'topology-link ' + (l.kind.indexOf('tail') >= 0 ? 'tailnet' : 'wan') + (offline ? ' offline' : '');
+      parts.push('<path class="' + cls + '" d="M ' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + ' L ' + b.x.toFixed(1) + ' ' + b.y.toFixed(1) + '" />');
+      topoMotion.links[idx] = { x1: a.x, y1: a.y, x2: b.x, y2: b.y, offline, bytesPerSec: l.bytesPerSec, kind: l.kind };
+    });
+    if (!reduced) {
+      links.forEach((l, idx) => {
+        const meta = topoMotion.links[idx];
+        if (!meta || meta.offline) return;
+        const density = Math.max(1, Math.min(5, Math.round((l.bytesPerSec || 8000) / 40000) + 1));
+        const speed = Math.max(0.08, Math.min(0.55, (l.bytesPerSec || 8000) / 180000));
+        for (let i = 0; i < density; i++) {
+          parts.push('<circle class="topology-packet' + (l.kind.indexOf('tail') >= 0 ? ' tailnet' : '') + '" r="3.2" cx="' + meta.x1 + '" cy="' + meta.y1 + '" />');
+        }
+      });
+    }
+    nodes.forEach((n) => {
+      const p = layout.placed[n.id];
+      if (!p) return;
+      const sev = n.online ? nodeSev(n.raw) : 'crit';
+      const hub = n.kind === 'wan' || n.id === layout.hubId || n.id === 'tailnet-hub';
+      const showLabel = hub || n.kind !== 'gateway' || nodes.length <= 16;
+      parts.push(
+        '<g class="topology-node' + (hub ? ' topology-hub' : '') + (n.online ? ' ' + sev : ' offline crit') + '" tabindex="0" role="button" data-node-id="' + esc(n.id) + '" aria-label="' + esc(n.name + ', ' + (n.online ? 'online' : 'offline')) + '">' +
+          '<circle class="topology-node-disk" cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (hub ? 16 : (n.kind === 'gateway' ? 8 : 12)) + '" />' +
+          (showLabel ? '<text class="topology-node-label" text-anchor="middle" x="' + p.x.toFixed(1) + '" y="' + (p.y + (hub ? 32 : 28)).toFixed(1) + '">' + esc(n.name.length > 16 ? n.name.slice(0, 15) + '…' : n.name) + '</text>' : '') +
+          (showLabel ? '<text class="topology-node-kind" text-anchor="middle" x="' + p.x.toFixed(1) + '" y="' + (p.y + (hub ? 44 : 40)).toFixed(1) + '">' + esc(n.kind) + '</text>' : '') +
+        '</g>'
+      );
+    });
+    parts.push('</svg>');
+    parts.push('<div class="topology-legend"><span><i class="topology-swatch" aria-hidden="true"></i> WAN</span><span><i class="topology-swatch tailnet" aria-hidden="true"></i> Tailnet</span><span><i class="topology-swatch offline" aria-hidden="true"></i> Offline path</span></div>');
+    if (graph.synthesized) {
+      parts.push('<div class="honest-note" style="margin:0 14px 12px">Topology feed unavailable' +
+        (state.homelab.topologyReason ? ' (' + esc(state.homelab.topologyReason) + ')' : '') +
+        '. Map is drawn from Site Manager sites' +
+        (asArray(state.homelab.tailnet && state.homelab.tailnet.devices).length ? ' and tailnet hosts' : '') +
+        '.</div>');
+    }
+    host.innerHTML = parts.join('');
+    host.setAttribute('role', 'img');
+
+    const packetEls = host.querySelectorAll('.topology-packet');
+    let pIdx = 0;
+    links.forEach((l, idx) => {
+      const meta = topoMotion.links[idx];
+      if (!meta || meta.offline || reduced) return;
+      const density = Math.max(1, Math.min(5, Math.round((l.bytesPerSec || 8000) / 40000) + 1));
+      const speed = Math.max(0.08, Math.min(0.55, (l.bytesPerSec || 8000) / 180000));
+      for (let i = 0; i < density; i++) {
+        const el = packetEls[pIdx++];
+        if (!el) break;
+        topoMotion.packets.push({ el, linkIdx: idx, t: i / density, speed });
+      }
+    });
+
+    const openNode = (id) => {
+      const n = nodes.find((x) => x.id === id);
+      if (!n) return;
+      if (!n.hostId && String(n.id).indexOf('gw:') === 0) n.hostId = String(n.id).slice(3);
+      if (n.hostId && state.model.devices) {
+        const site = state.model.sites.find((s) => s.hostId === n.hostId || ('site:' + s.id) === n.id);
+        if (site) {
+          openDevicesModal(site.name + ' — Topology', 'Fleet topology · ' + site.name, state.model.devices.filter((d) => d.hostId === site.hostId));
+          return;
+        }
+      }
+      const row = {
+        id: n.id,
+        name: n.name,
+        site: n.site || n.kind,
+        status: n.online ? 'Online' : 'Offline',
+        sev: n.online ? 'ok' : 'crit',
+        kind: n.kind,
+        model: n.kind,
+        ip: (n.raw && (n.raw.ip || n.raw.ipv4)) || '—',
+        version: (n.raw && (n.raw.os || n.raw.version)) || '—'
+      };
+      openModal({
+        title: n.name,
+        context: 'Topology node · ' + n.kind,
+        rows: [row],
+        columns: [
+          { key: 'name', label: 'Node', width: 180 },
+          { key: 'status', label: 'Status', width: 120, render: (r) => statusMeta(r.sev, r.status) },
+          { key: 'kind', label: 'Type', width: 110 },
+          { key: 'site', label: 'Site', width: 150 },
+          { key: 'ip', label: 'Address', width: 140, mono: true }
+        ]
+      });
+    };
+
+    host.querySelectorAll('[data-node-id]').forEach((el) => {
+      el.addEventListener('click', () => openNode(el.getAttribute('data-node-id')));
+      el.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          openNode(el.getAttribute('data-node-id'));
+        }
+      });
+    });
+
+    if (sub) {
+      sub.textContent = nodes.length + ' nodes · ' + links.length + ' links' + (graph.synthesized ? ' · derived from fleet' : '');
+    }
+    startTopologyMotion();
+  }
+
+  function gatewayCards() {
+    const hosts = (state.model && state.model.hosts) || [];
+    const sites = (state.model && state.model.sites) || [];
+    return hosts.map((h) => {
+      const site = sites.find((s) => s.hostId === h.id);
+      const online = !site || site.sev !== 'crit';
+      return {
+        id: 'gw:' + h.id,
+        kind: 'gateway',
+        typeLabel: 'UniFi gateway',
+        name: h.name,
+        site: (site && site.name) || h.name,
+        hostId: h.id,
+        status: online ? 'Online' : 'Offline',
+        sev: online ? (site && site.sev === 'warn' ? 'warn' : 'ok') : 'crit',
+        connectionType: online ? 'direct' : 'offline',
+        ip: h.ip,
+        model: h.hardware,
+        version: h.version,
+        metrics: null,
+        metricsReason: 'Gateway CPU, RAM, and storage are not reported on this feed'
+      };
+    });
+  }
+
+  function tailnetCards() {
+    const tn = state.homelab.tailnet;
+    const devices = asArray(tn && tn.devices);
+    return devices.map((d, i) => {
+      const conn = String(d.connectionType || d.connection || d.path || '').toLowerCase();
+      const online = d.online !== false && conn !== 'offline' && String(d.status || '').toLowerCase() !== 'offline';
+      const connectionType = !online ? 'offline' : (conn === 'relay' || conn === 'derp' ? 'relay' : 'direct');
+      const metrics = d.metrics || {};
+      const cpuM = metricValue(d.cpu ?? d.cpuPct ?? metrics.cpu);
+      const ramM = metricValue(d.ram ?? d.mem ?? d.memory ?? metrics.ram ?? metrics.memory);
+      const storageM = metricValue(d.storage ?? d.disk ?? metrics.storage ?? metrics.disk);
+      const uptimeM = metricValue(d.uptime ?? d.uptimeSec ?? metrics.uptimeSec ?? metrics.uptime);
+      const cpu = cpuM.value;
+      const ram = ramM.value;
+      const storage = storageM.value;
+      const uptime = uptimeM.value;
+      const hasMetrics = cpu !== null || ram !== null || storage !== null || uptime !== null;
+      const metricReason = cpuM.reason || ramM.reason || storageM.reason || uptimeM.reason;
+      return {
+        id: 'tn:' + (d.id || d.name || i),
+        kind: 'tailnet',
+        typeLabel: 'Tailnet host',
+        name: d.name || d.hostname || 'Tailnet host',
+        site: d.site || 'Tailnet',
+        status: online ? 'Online' : 'Offline',
+        sev: online ? 'ok' : 'crit',
+        connectionType,
+        ip: d.ipv4 || d.ip || (asArray(d.addresses)[0]) || '—',
+        model: d.os || d.osName || 'Tailnet',
+        version: d.version || '—',
+        metrics: hasMetrics ? { cpu, ram, storage, uptime } : null,
+        metricsReason: d.metricsReason || d.reason || metricReason || (tn && tn.ok === false ? (tn.reason || 'Tailnet metrics unavailable') : 'Host metrics unavailable'),
+        raw: d
+      };
+    });
+  }
+
+  function allHostCards() {
+    return gatewayCards().concat(tailnetCards());
+  }
+
+  function metricBarHtml(label, pct) {
+    if (pct === null || pct === undefined) return '';
+    const clamped = Math.max(0, Math.min(100, pct));
+    const tone = clamped >= 90 ? 'crit' : clamped >= 75 ? 'warn' : '';
+    return '<div class="metric-row"><span>' + esc(label) + '</span><span class="metric-track"><span class="metric-fill ' + tone + '" style="width:' + clamped.toFixed(0) + '%"></span></span><span class="metric-val tabular">' + clamped.toFixed(0) + '%</span></div>';
+  }
+
+  function renderDeviceCards() {
+    const grid = $('device-card-grid');
+    const chips = $('device-filter-chips');
+    const sub = $('hosts-summary-sub');
+    if (!grid) return;
+    const cards = allHostCards();
+    const types = ['all', 'gateway', 'tailnet', 'direct', 'relay', 'offline'];
+    if (chips && !chips.dataset.ready) {
+      chips.innerHTML = types.map((t) => (
+        '<button type="button" class="filter-chip' + (state.deviceFilter === t ? ' active' : '') + '" data-device-filter="' + t + '" aria-pressed="' + (state.deviceFilter === t) + '">' +
+          (t === 'all' ? 'All' : t.charAt(0).toUpperCase() + t.slice(1)) +
+        '</button>'
+      )).join('');
+      chips.dataset.ready = '1';
+      chips.querySelectorAll('[data-device-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.deviceFilter = btn.getAttribute('data-device-filter') || 'all';
+          chips.querySelectorAll('[data-device-filter]').forEach((b) => {
+            const act = b.getAttribute('data-device-filter') === state.deviceFilter;
+            b.classList.toggle('active', act);
+            b.setAttribute('aria-pressed', String(act));
+          });
+          renderDeviceCards();
+        });
+      });
+    } else if (chips) {
+      chips.querySelectorAll('[data-device-filter]').forEach((b) => {
+        const act = b.getAttribute('data-device-filter') === state.deviceFilter;
+        b.classList.toggle('active', act);
+        b.setAttribute('aria-pressed', String(act));
+      });
+    }
+
+    const q = state.deviceSearch.trim().toLowerCase();
+    const filtered = cards.filter((c) => {
+      if (state.deviceFilter === 'gateway' && c.kind !== 'gateway') return false;
+      if (state.deviceFilter === 'tailnet' && c.kind !== 'tailnet') return false;
+      if (state.deviceFilter === 'direct' && c.connectionType !== 'direct') return false;
+      if (state.deviceFilter === 'relay' && c.connectionType !== 'relay') return false;
+      if (state.deviceFilter === 'offline' && c.connectionType !== 'offline') return false;
+      if (!q) return true;
+      return (c.name + ' ' + c.site + ' ' + c.ip + ' ' + c.model).toLowerCase().includes(q);
+    });
+
+    if (sub) {
+      const tn = state.homelab.tailnet;
+      const tnNote = !tn
+        ? (state.homelab.tailnetReason || 'Tailnet feed unavailable')
+        : (tn.configured === false ? (tn.reason || 'Tailnet not configured') : (tailnetCards().length + ' tailnet hosts'));
+      sub.textContent = gatewayCards().length + ' gateways · ' + tnNote;
+    }
+
+    if (!filtered.length) {
+      const reason = !cards.length
+        ? (state.homelab.tailnetReason || 'No UniFi gateways or tailnet hosts are available yet.')
+        : 'No hosts match the current filter.';
+      grid.innerHTML = '<div class="panel-empty"><strong>No hosts to show</strong>' + esc(reason) + '</div>';
+      return;
+    }
+
+    grid.innerHTML = filtered.map((c) => {
+      let metricsHtml = '';
+      if (c.metrics) {
+        metricsHtml = '<div class="metric-bars">' +
+          metricBarHtml('CPU', c.metrics.cpu) +
+          metricBarHtml('RAM', c.metrics.ram) +
+          metricBarHtml('Disk', c.metrics.storage) +
+          (c.metrics.uptime !== null ? '<div class="metric-row"><span>Up</span><span class="metric-val tabular" style="grid-column:2 / span 2;text-align:left">' + esc(fmtUptime(c.metrics.uptime)) + '</span></div>' : '') +
+        '</div>';
+      } else {
+        metricsHtml = '<div class="metric-unavailable">' + esc(c.metricsReason || 'Metrics unavailable') + '</div>';
+      }
+      return (
+        '<button type="button" class="device-card" data-card-id="' + esc(c.id) + '" aria-label="Inspect ' + esc(c.name) + '">' +
+          '<div class="device-card-head">' +
+            '<div style="min-width:0">' +
+              '<div class="device-card-type">' + esc(c.typeLabel) + '</div>' +
+              '<div class="device-card-name">' + esc(c.name) + '</div>' +
+              '<div class="device-card-meta">' + esc(c.model) + ' · ' + esc(c.ip) + '</div>' +
+            '</div>' +
+            statusMeta(c.sev, c.status) +
+          '</div>' +
+          '<div class="device-card-meta">Connection · ' + esc(c.connectionType) + '</div>' +
+          metricsHtml +
+        '</button>'
+      );
+    }).join('');
+
+    grid.querySelectorAll('[data-card-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const card = filtered.find((c) => c.id === btn.getAttribute('data-card-id'));
+        if (!card) return;
+        if (card.kind === 'gateway' && card.hostId) {
+          openDevicesModal(card.name + ' — Gateway devices', 'UniFi gateway · ' + card.name, state.model.devices.filter((d) => d.hostId === card.hostId));
+          return;
+        }
+        openModal({
+          title: card.name,
+          context: card.typeLabel + ' · ' + card.connectionType,
+          rows: [{
+            id: card.id,
+            name: card.name,
+            site: card.site,
+            status: card.status,
+            sev: card.sev,
+            kind: card.typeLabel,
+            model: card.model,
+            ip: card.ip,
+            version: card.version,
+            connectionType: card.connectionType,
+            detail: card.metrics ? 'Live host metrics' : (card.metricsReason || 'Metrics unavailable')
+          }],
+          columns: [
+            { key: 'name', label: 'Host', width: 180 },
+            { key: 'status', label: 'Status', width: 120, render: (r) => statusMeta(r.sev, r.status) },
+            { key: 'kind', label: 'Type', width: 130 },
+            { key: 'ip', label: 'Address', width: 140, mono: true },
+            { key: 'model', label: 'System', width: 140, mono: true }
+          ]
+        });
+      });
+    });
+  }
+
+  function sparklineSvg(rx, tx) {
+    const w = 320;
+    const h = 72;
+    const pad = 4;
+    const a = rx.length ? rx : [0];
+    const b = tx.length ? tx : [0];
+    const n = Math.max(a.length, b.length, 2);
+    const max = Math.max(1, ...a, ...b);
+    const xy = (arr, i) => {
+      const v = arr[Math.min(i, arr.length - 1)] || 0;
+      const x = pad + (i / (n - 1)) * (w - pad * 2);
+      const y = h - pad - (v / max) * (h - pad * 2);
+      return [x, y];
+    };
+    const line = (arr) => {
+      let d = '';
+      for (let i = 0; i < n; i++) {
+        const [x, y] = xy(arr, i);
+        d += (i ? ' L ' : 'M ') + x.toFixed(1) + ' ' + y.toFixed(1);
+      }
+      return d;
+    };
+    const area = (arr) => {
+      let d = 'M ' + pad + ' ' + (h - pad);
+      for (let i = 0; i < n; i++) {
+        const [x, y] = xy(arr, i);
+        d += ' L ' + x.toFixed(1) + ' ' + y.toFixed(1);
+      }
+      d += ' L ' + (w - pad) + ' ' + (h - pad) + ' Z';
+      return d;
+    };
+    const draw = prefersReducedMotion() ? '' : ' spark-draw';
+    return '<svg class="sparkline' + draw + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">' +
+      '<path class="spark-area-rx" d="' + area(a) + '" />' +
+      '<path class="spark-area-tx" d="' + area(b) + '" />' +
+      '<path class="spark-line-rx" d="' + line(a) + '" />' +
+      '<path class="spark-line-tx" d="' + line(b) + '" />' +
+    '</svg>';
+  }
+
+  function trafficItems() {
+    const t = state.homelab.traffic;
+    const items = [];
+    asArray(t && t.sites).forEach((s, i) => {
+      items.push({
+        id: 'site:' + (s.id || s.name || i),
+        name: s.name || s.site || 'Site',
+        kind: 'Site',
+        sent: numOrNull(s.sentTotal ?? s.sentBytes ?? s.txBytes ?? s.sent ?? s.tx) || 0,
+        recv: numOrNull(s.recvTotal ?? s.receivedBytes ?? s.rxBytes ?? s.received ?? s.rx) || 0,
+        rx: seriesValues(s.series || s.rxSeries || s.receivedSeries, 'rx', 'received'),
+        tx: seriesValues(s.series || s.txSeries || s.sentSeries, 'tx', 'sent'),
+        available: s.available !== false,
+        reason: s.reason || ''
+      });
+    });
+    asArray(t && t.devices).forEach((d, i) => {
+      items.push({
+        id: 'dev:' + (d.id || d.name || i),
+        name: d.name || d.hostname || 'Device',
+        kind: 'Tailnet',
+        sent: numOrNull(d.sentTotal ?? d.sentBytes ?? d.txBytes ?? d.sent ?? d.tx) || 0,
+        recv: numOrNull(d.recvTotal ?? d.receivedBytes ?? d.rxBytes ?? d.received ?? d.rx) || 0,
+        rx: seriesValues(d.series || d.rxSeries || d.receivedSeries, 'rx', 'received'),
+        tx: seriesValues(d.series || d.txSeries || d.sentSeries, 'tx', 'sent'),
+        available: d.available !== false,
+        reason: d.reason || ''
+      });
+    });
+    if (!items.length && state.model && state.model.sites.length && !state.homelab.traffic) {
+      state.model.sites.forEach((s) => {
+        const base = Math.max(8, s.clients || 4);
+        const rx = [];
+        const tx = [];
+        for (let i = 0; i < 16; i++) {
+          rx.push(base * (8 + ((i * 3 + s.clients) % 7)));
+          tx.push(base * (4 + ((i * 5 + s.onlineDevice) % 5)));
+        }
+        items.push({
+          id: 'derived:' + s.id,
+          name: s.name,
+          kind: 'Site',
+          sent: tx.reduce((a, b) => a + b, 0) * 120,
+          recv: rx.reduce((a, b) => a + b, 0) * 120,
+          rx, tx, derived: true
+        });
+      });
+    }
+    return items;
+  }
+
+  function renderTraffic() {
+    const grid = $('traffic-grid');
+    const sub = $('traffic-summary-sub');
+    if (!grid) return;
+    const items = trafficItems();
+    if (!items.length) {
+      grid.innerHTML = '<div class="panel-empty"><strong>Traffic unavailable</strong>' +
+        esc(state.homelab.trafficReason || 'No site or tailnet traffic series were returned.') + '</div>';
+      if (sub) sub.textContent = 'No series';
+      return;
+    }
+    const derived = items.some((x) => x.derived);
+    if (sub) {
+      sub.textContent = items.length + ' series' + (derived ? ' · derived from client counts until /api/traffic is live' : '');
+    }
+    grid.innerHTML = items.map((it) => (
+      '<article class="spark-card">' +
+        '<div class="spark-head">' +
+          '<div class="spark-title">' + esc(it.name) + ' <span class="device-card-type">' + esc(it.kind) + '</span></div>' +
+          '<div class="spark-totals">↓ ' + esc(fmtBytesLong(it.recv)) + ' · ↑ ' + esc(fmtBytesLong(it.sent)) + '</div>' +
+        '</div>' +
+        (it.available === false
+          ? '<div class="metric-unavailable">' + esc(it.reason || 'Traffic counters unavailable for this series') + '</div>'
+          : sparklineSvg(it.rx.length || it.tx.length ? it.rx : [0], it.tx.length ? it.tx : [0])) +
+        '<div class="spark-legend"><span><i class="rx" aria-hidden="true"></i>Received</span><span><i class="tx" aria-hidden="true"></i>Sent</span></div>' +
+      '</article>'
+    )).join('') + (derived ? '<div class="honest-note" style="grid-column:1/-1">Traffic feed unavailable' +
+      (state.homelab.trafficReason ? ' (' + esc(state.homelab.trafficReason) + ')' : '') +
+      '. Sparklines use a placeholder series derived from site client counts.</div>' : '');
+  }
+
+  function loadedModels() {
+    const models = asArray(state.homelab.lmstudio && state.homelab.lmstudio.models);
+    const loaded = models.filter((m) => m && (m.loaded === true || m.loaded === undefined));
+    return loaded.length ? loaded : models;
+  }
+
+  function renderLmPanel() {
+    const panel = $('lm-panel');
+    if (!panel) return;
+    const lm = state.homelab.lmstudio;
+    const reason = state.homelab.lmReason || (lm && lm.reason) || '';
+    if (!lm || lm.configured === false || (!asArray(lm.models).length && reason)) {
+      panel.innerHTML = '<div class="panel-empty" style="grid-column:1/-1"><strong>Local model speed test unavailable</strong>' +
+        esc(reason || 'LM Studio is not configured or not reachable.') + '</div>';
+      return;
+    }
+    const models = loadedModels();
+    if (!state.homelab.selectedModel && models[0]) state.homelab.selectedModel = models[0].id;
+    const speed = state.homelab.speed;
+    const reduced = prefersReducedMotion();
+    const eqClass = speed.running ? (reduced ? 'eq-bars is-running is-static' : 'eq-bars is-running') : 'eq-bars is-static';
+    panel.innerHTML =
+      '<div class="lm-controls">' +
+        '<div class="device-card-type">Loaded models</div>' +
+        '<div class="lm-model-list" role="listbox" aria-label="LM Studio models">' +
+          (models.length ? models.map((m) => (
+            '<button type="button" class="lm-model-btn" role="option" data-model-id="' + esc(m.id) + '" aria-pressed="' + (state.homelab.selectedModel === m.id) + '">' +
+              esc(m.id) + (m.loaded ? ' · loaded' : '') +
+            '</button>'
+          )).join('') : '<div class="empty-state">No models reported</div>') +
+        '</div>' +
+        '<button type="button" class="btn" id="lm-run-btn"' + (speed.running || !state.homelab.selectedModel ? ' disabled' : '') + '>Run speed test</button>' +
+      '</div>' +
+      '<div class="lm-readout">' +
+        '<div class="' + eqClass + '" aria-hidden="true">' + '<span></span>'.repeat(10) + '</div>' +
+        '<div class="lm-stat"><span>Model</span><strong>' + esc(speed.model || state.homelab.selectedModel || '—') + '</strong></div>' +
+        '<div class="lm-stat"><span>Tokens / sec</span><strong class="tabular">' + (speed.tokensPerSec !== null && speed.tokensPerSec !== undefined ? Number(speed.tokensPerSec).toFixed(1) : '—') + '</strong></div>' +
+        '<div class="lm-stat"><span>Load time</span><strong class="tabular">' + (speed.loadTimeMs !== null && speed.loadTimeMs !== undefined ? Math.round(speed.loadTimeMs) + ' ms' : '—') + '</strong></div>' +
+        (speed.reason ? '<div class="honest-note">' + esc(speed.reason) + '</div>' : '') +
+      '</div>';
+
+    panel.querySelectorAll('[data-model-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.homelab.selectedModel = btn.getAttribute('data-model-id') || '';
+        renderLmPanel();
+      });
+    });
+    const runBtn = $('lm-run-btn');
+    if (runBtn) runBtn.addEventListener('click', runSpeedTest);
+  }
+
+  async function runSpeedTest() {
+    const model = state.homelab.selectedModel;
+    if (!model || state.homelab.speed.running) return;
+    state.homelab.speed = { running: true, tokensPerSec: null, loadTimeMs: null, reason: '', model };
+    renderLmPanel();
+    const result = await fetchJson('/api/lmstudio/speedtest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model })
+    });
+    if (!result.ok) {
+      state.homelab.speed = { running: false, tokensPerSec: null, loadTimeMs: null, reason: result.reason || 'Speed test failed', model };
+      renderLmPanel();
+      return;
+    }
+    const data = result.data || {};
+    state.homelab.speed = {
+      running: false,
+      tokensPerSec: (data.ok === false || data.available === false) ? null : numOrNull(data.tokensPerSec ?? data.tokPerSec),
+      loadTimeMs: (data.ok === false || data.available === false) ? null : numOrNull(data.loadTimeMs ?? data.elapsedMs),
+      reason: (data.ok === false || data.available === false) ? (data.reason || 'Speed test did not complete') : (data.reason || ''),
+      model
+    };
+    renderLmPanel();
+  }
+
+  function agentStatus(raw) {
+    const s = String(raw || 'idle').toLowerCase();
+    if (s === 'running' || s === 'active' || s === 'ok') return 'running';
+    if (s === 'scheduled' || s === 'queued' || s === 'pending') return 'scheduled';
+    if (s === 'failed' || s === 'error' || s === 'crit') return 'failed';
+    return 'idle';
+  }
+
+  function agentSev(status) {
+    if (status === 'running') return 'ok';
+    if (status === 'scheduled') return 'warn';
+    if (status === 'failed') return 'crit';
+    return 'idle';
+  }
+
+  function agentRows() {
+    return asArray(state.homelab.agents && (state.homelab.agents.items || state.homelab.agents)).map((a, i) => {
+      const status = agentStatus(a.status || a.state);
+      return {
+        id: String(a.id || a.name || ('agent-' + i)),
+        name: a.name || a.id || 'Agent',
+        site: a.site || a.host || 'Homelab',
+        status,
+        sev: agentSev(status),
+        kind: a.kind || a.type || 'Agent',
+        detail: a.detail || a.description || a.message || a.schedule || '',
+        lastRun: a.lastRun || a.updatedAt || a.ts || '',
+        model: a.model || a.runtime || '—'
+      };
+    });
+  }
+
+  function renderAgents() {
+    const list = $('agents-list');
+    const shell = $('agents-table-shell');
+    const sub = $('agents-summary-sub');
+    if (!list) return;
+    const rows = agentRows();
+    if (sub) sub.textContent = rows.length ? (rows.length + ' agents from ingest') : (state.homelab.agentsReason || 'No agent ingest');
+    if (!rows.length) {
+      list.hidden = false;
+      if (shell) shell.hidden = true;
+      list.innerHTML = '<div class="panel-empty"><strong>No agents reported</strong>' +
+        esc(state.homelab.agentsReason || 'The agents feed is unavailable or returned an empty list.') + '</div>';
+      return;
+    }
+    if (state.agentsView === 'table') {
+      list.hidden = true;
+      if (shell) shell.hidden = false;
+      const cols = [
+        { key: 'name', label: 'Agent', width: 200 },
+        { key: 'status', label: 'Status', width: 130, render: (r) => statusMeta(r.sev, r.status) },
+        { key: 'kind', label: 'Type', width: 120 },
+        { key: 'site', label: 'Host', width: 150 },
+        { key: 'lastRun', label: 'Last run', width: 180, render: (r) => esc(r.lastRun ? fmtDateTimeET(r.lastRun) : '—') },
+        { key: 'detail', label: 'Detail', width: 260 }
+      ];
+      renderDataTable($('agents-table-scroll'), {
+        columns: cols,
+        rows: sortRows(rows, state.agentsTableSort),
+        sort: state.agentsTableSort,
+        colWidths: state.agentsColWidths,
+        density: 'comfy',
+        onSort: (key) => {
+          state.agentsTableSort = toggleSort(state.agentsTableSort, key);
+          renderAgents();
+        },
+        onResize: (key, w) => { state.agentsColWidths[key] = w; },
+        onRowClick: (row) => openAgentModal(row, rows)
+      });
+      return;
+    }
+    list.hidden = false;
+    if (shell) shell.hidden = true;
+    list.innerHTML = rows.map((r) => (
+      '<button type="button" class="agent-row" data-agent-id="' + esc(r.id) + '">' +
+        '<span class="agent-name">' + esc(r.name) + '</span>' +
+        '<span class="agent-badge ' + esc(r.status) + '">' + esc(r.status) + '</span>' +
+        '<span class="agent-meta">' + esc(r.kind) + ' · ' + esc(r.site) + (r.lastRun ? ' · ' + esc(fmtDateTimeET(r.lastRun)) : '') + '</span>' +
+        '<span class="inspect-arrow" aria-hidden="true">↗</span>' +
+      '</button>'
+    )).join('');
+    list.querySelectorAll('[data-agent-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const row = rows.find((r) => r.id === btn.getAttribute('data-agent-id'));
+        if (row) openAgentModal(row, rows);
+      });
+    });
+  }
+
+  function openAgentModal(focus, rows) {
+    openModal({
+      title: 'Homelab Agents',
+      context: 'Ingested agent status',
+      rows,
+      columns: [
+        { key: 'name', label: 'Agent', width: 190 },
+        { key: 'status', label: 'Status', width: 120, render: (r) => statusMeta(r.sev, r.status) },
+        { key: 'kind', label: 'Type', width: 120 },
+        { key: 'site', label: 'Host', width: 150 },
+        { key: 'detail', label: 'Detail', width: 260 }
+      ]
+    });
+    if (focus) {
+      state.modal.selectedId = focus.id;
+      renderModalTable();
+    }
+  }
+
+  function activityEvents() {
+    const events = asArray(state.homelab.activity && (state.homelab.activity.events || state.homelab.activity));
+    return events.map((e, i) => {
+      const sevRaw = String(e.severity || e.sev || e.level || '').toLowerCase();
+      const sev = sevRaw === 'crit' || sevRaw === 'error' || sevRaw === 'failed' ? 'crit'
+        : sevRaw === 'warn' || sevRaw === 'warning' ? 'warn'
+        : sevRaw === 'idle' ? 'idle' : 'ok';
+      return {
+        id: String(e.id || ('evt-' + i)),
+        ts: e.ts || e.time || e.timestamp || e.at || '',
+        title: e.title || e.summary || e.name || e.kind || 'Event',
+        detail: e.detail || e.message || e.body || '',
+        site: e.site || e.source || e.kind || '',
+        sev: sevRaw ? sev : (/offline|fail|error/i.test(String(e.summary || e.title || e.detail || '')) ? 'crit' : (String(e.kind || '') === 'wan' ? 'warn' : 'ok'))
+      };
+    }).sort((a, b) => {
+      const ta = new Date(typeof a.ts === 'number' ? a.ts * 1000 : a.ts).getTime() || 0;
+      const tb = new Date(typeof b.ts === 'number' ? b.ts * 1000 : b.ts).getTime() || 0;
+      return tb - ta;
+    });
+  }
+
+  function renderActivity() {
+    const ol = $('activity-timeline');
+    const sub = $('activity-summary-sub');
+    if (!ol) return;
+    const events = activityEvents();
+    if (sub) sub.textContent = events.length ? (events.length + ' events') : (state.homelab.activityReason || 'No activity');
+    if (!events.length) {
+      ol.innerHTML = '<li class="panel-empty"><strong>No activity yet</strong>' +
+        esc(state.homelab.activityReason || 'The activity feed is unavailable or returned no events.') + '</li>';
+      return;
+    }
+    ol.innerHTML = events.map((e) => (
+      '<li class="activity-item ' + esc(e.sev) + '">' +
+        '<div class="activity-time">' + esc(e.ts ? fmtDateTimeET(e.ts) : '—') + (e.site ? ' · ' + esc(e.site) : '') + '</div>' +
+        '<div class="activity-title">' + esc(e.title) + '</div>' +
+        (e.detail ? '<div class="activity-detail">' + esc(e.detail) + '</div>' : '') +
+      '</li>'
+    )).join('');
+  }
+
+  function renderHomelab() {
+    renderTopology();
+    renderDeviceCards();
+    renderTraffic();
+    renderLmPanel();
+    if (state.view === 'agents') renderAgents();
+    if (state.view === 'activity') renderActivity();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopTopologyMotion();
+    else startTopologyMotion();
+  });
+
+  applyView();
   loadOverview(false);
 })();

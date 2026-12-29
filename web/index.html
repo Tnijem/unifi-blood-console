@@ -46,8 +46,13 @@
       </button>
     </div>
 
-    <div class="topbar-center" role="navigation" aria-label="Console Scope">
-      <div class="seg-group" id="scope-switch">
+    <div class="topbar-center">
+      <div class="seg-group" id="view-switch" role="tablist" aria-label="Console views">
+        <button type="button" class="seg-btn active" role="tab" id="tab-devices" data-view="devices" aria-selected="true" aria-controls="view-devices" aria-pressed="true">Devices</button>
+        <button type="button" class="seg-btn" role="tab" id="tab-agents" data-view="agents" aria-selected="false" aria-controls="view-agents" aria-pressed="false">Agents</button>
+        <button type="button" class="seg-btn" role="tab" id="tab-activity" data-view="activity" aria-selected="false" aria-controls="view-activity" aria-pressed="false">Activity</button>
+      </div>
+      <div class="seg-group" id="scope-switch" role="navigation" aria-label="Console Scope">
         <button type="button" class="seg-btn active" data-scope="all" aria-pressed="true">All</button>
         <button type="button" class="seg-btn" data-scope="sites" aria-pressed="false">Site Manager</button>
         <button type="button" class="seg-btn" data-scope="protect" aria-pressed="false">Home Protect &amp; Access</button>
@@ -59,6 +64,7 @@
     </div>
 
     <div class="topbar-right">
+      <button type="button" class="btn demo-toggle" id="demo-toggle" aria-pressed="false" aria-label="Toggle demo mode with masked telemetry">Demo mode</button>
       <a class="cloud-link cloud-link-top" id="site-manager-cloud-link" href="https://unifi.ui.com" target="_blank" rel="noopener noreferrer" title="Open UniFi Site Manager">Open in UniFi <span aria-hidden="true">↗</span><span class="skip-link"> (opens in a new tab)</span></a>
       <span class="live-stamp" id="updated-stamp">
         <span class="pulse-dot" aria-hidden="true"></span>
@@ -73,48 +79,128 @@
   </header>
 
   <main id="main-content" class="container">
-    <!-- Hero Clickable 240-deg Radial Gauges -->
-    <section aria-labelledby="lbl-telemetry">
-      <div class="section-head">
-        <h2 id="lbl-telemetry" class="section-label">
-          LIVE TELEMETRY GAUGES
-          <span class="section-sub">Click any gauge to inspect underlying objects</span>
-        </h2>
-      </div>
-      <div class="gauge-grid" id="gauge-grid"></div>
-    </section>
+    <div id="view-devices" role="tabpanel" aria-labelledby="tab-devices">
+      <!-- Hero Clickable 240-deg Radial Gauges -->
+      <section aria-labelledby="lbl-telemetry">
+        <div class="section-head">
+          <h2 id="lbl-telemetry" class="section-label">
+            LIVE TELEMETRY GAUGES
+            <span class="section-sub">Click any gauge to inspect underlying objects</span>
+          </h2>
+        </div>
+        <div class="gauge-grid" id="gauge-grid"></div>
+      </section>
 
-    <!-- Site Manager Fleet -->
-    <section id="section-sites" aria-labelledby="lbl-sites">
+      <!-- Site Manager Fleet -->
+      <section id="section-sites" aria-labelledby="lbl-sites">
+        <div class="section-head">
+          <h2 id="lbl-sites" class="section-label">
+            SITE MANAGER FLEET
+            <span class="section-sub" id="sites-summary-sub"></span>
+          </h2>
+          <div class="section-controls">
+            <label for="site-filter-input" class="skip-link">Filter sites</label>
+            <input type="search" id="site-filter-input" class="input" placeholder="Filter sites or ISP…" style="width: 190px;" />
+            <div class="seg-group" id="site-view-switch">
+              <button type="button" class="seg-btn active" data-view="cards" aria-pressed="true">Cards</button>
+              <button type="button" class="seg-btn" data-view="table" aria-pressed="false">Table</button>
+            </div>
+          </div>
+        </div>
+        <div id="sites-container"></div>
+      </section>
+
+      <!-- Home Protect & Access -->
+      <section id="section-protect" aria-labelledby="lbl-protect">
+        <div class="section-head">
+          <h2 id="lbl-protect" class="section-label">
+            HOME PROTECT &amp; ACCESS
+            <span class="section-sub" id="protect-summary-sub">Protect NVR · Fleet Access</span>
+          </h2>
+          <div class="section-controls cloud-links" id="protect-cloud-links">
+            <span id="protect-cloud-link"><a class="cloud-link" href="https://unifi.ui.com" target="_blank" rel="noopener noreferrer">Open Protect in UniFi <span aria-hidden="true">↗</span><span class="skip-link"> (opens in a new tab)</span></a></span>
+          </div>
+        </div>
+        <div class="pa-grid" id="pa-grid"></div>
+      </section>
+
+      <!-- Homelab topology -->
+      <section id="section-topology" aria-labelledby="lbl-topology">
+        <div class="section-head">
+          <h2 id="lbl-topology" class="section-label">
+            FLEET TOPOLOGY
+            <span class="section-sub" id="topology-summary-sub">WAN and tailnet paths</span>
+          </h2>
+        </div>
+        <div class="topology-map" id="topology-map" role="img" aria-label="Animated fleet topology map"></div>
+      </section>
+
+      <!-- Tailnet hosts + UniFi gateways -->
+      <section id="section-hosts" aria-labelledby="lbl-hosts">
+        <div class="section-head">
+          <h2 id="lbl-hosts" class="section-label">
+            HOSTS &amp; GATEWAYS
+            <span class="section-sub" id="hosts-summary-sub"></span>
+          </h2>
+          <div class="section-controls">
+            <label for="device-search-input" class="skip-link">Search hosts and gateways</label>
+            <input type="search" id="device-search-input" class="input" placeholder="Search hosts…" style="width: 180px;" />
+            <div class="filter-chips" id="device-filter-chips" role="group" aria-label="Filter by host type"></div>
+          </div>
+        </div>
+        <div class="device-card-grid" id="device-card-grid"></div>
+      </section>
+
+      <!-- Live traffic sparklines -->
+      <section id="section-traffic" aria-labelledby="lbl-traffic">
+        <div class="section-head">
+          <h2 id="lbl-traffic" class="section-label">
+            LIVE TRAFFIC
+            <span class="section-sub" id="traffic-summary-sub">Sent and received by site and tailnet device</span>
+          </h2>
+        </div>
+        <div class="traffic-grid" id="traffic-grid"></div>
+      </section>
+
+      <!-- Local model speed test -->
+      <section id="section-lmstudio" aria-labelledby="lbl-lmstudio">
+        <div class="section-head">
+          <h2 id="lbl-lmstudio" class="section-label">
+            LOCAL MODEL SPEED TEST
+            <span class="section-sub">LM Studio · tokens per second</span>
+          </h2>
+        </div>
+        <div class="lm-panel" id="lm-panel"></div>
+      </section>
+    </div>
+
+    <section id="view-agents" role="tabpanel" aria-labelledby="tab-agents" hidden>
       <div class="section-head">
-        <h2 id="lbl-sites" class="section-label">
-          SITE MANAGER FLEET
-          <span class="section-sub" id="sites-summary-sub"></span>
+        <h2 id="lbl-agents" class="section-label">
+          HOMELAB AGENTS
+          <span class="section-sub" id="agents-summary-sub">Ingested agent status</span>
         </h2>
         <div class="section-controls">
-          <label for="site-filter-input" class="skip-link">Filter sites</label>
-          <input type="search" id="site-filter-input" class="input" placeholder="Filter sites or ISP…" style="width: 190px;" />
-          <div class="seg-group" id="site-view-switch">
-            <button type="button" class="seg-btn active" data-view="cards" aria-pressed="true">Cards</button>
-            <button type="button" class="seg-btn" data-view="table" aria-pressed="false">Table</button>
+          <div class="seg-group" id="agents-view-switch">
+            <button type="button" class="seg-btn active" data-agents-view="list" aria-pressed="true">List</button>
+            <button type="button" class="seg-btn" data-agents-view="table" aria-pressed="false">Table</button>
           </div>
         </div>
       </div>
-      <div id="sites-container"></div>
+      <div class="agents-list" id="agents-list"></div>
+      <div class="table-shell" id="agents-table-shell" hidden>
+        <div class="table-scroll" id="agents-table-scroll"></div>
+      </div>
     </section>
 
-    <!-- Home Protect & Access -->
-    <section id="section-protect" aria-labelledby="lbl-protect">
+    <section id="view-activity" role="tabpanel" aria-labelledby="tab-activity" hidden>
       <div class="section-head">
-        <h2 id="lbl-protect" class="section-label">
-          HOME PROTECT &amp; ACCESS
-          <span class="section-sub" id="protect-summary-sub">Protect NVR · Fleet Access</span>
+        <h2 id="lbl-activity" class="section-label">
+          ACTIVITY TIMELINE
+          <span class="section-sub" id="activity-summary-sub">Chronological events</span>
         </h2>
-        <div class="section-controls cloud-links" id="protect-cloud-links">
-          <span id="protect-cloud-link"><a class="cloud-link" href="https://unifi.ui.com" target="_blank" rel="noopener noreferrer">Open Protect in UniFi <span aria-hidden="true">↗</span><span class="skip-link"> (opens in a new tab)</span></a></span>
-        </div>
       </div>
-      <div class="pa-grid" id="pa-grid"></div>
+      <ol class="activity-timeline" id="activity-timeline"></ol>
     </section>
   </main>
 
