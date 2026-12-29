@@ -1054,6 +1054,7 @@
                     '<div class="site-links">' +
                       (s.protectCount > 0 ? '<button type="button" class="link-chip" data-action="site-protect" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' + s.protectCount + ' Protect</button>' : '') +
                       (s.accessCount > 0 ? '<button type="button" class="link-chip" data-action="site-access" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">' + s.accessCount + ' Access</button>' : '') +
+                      (window.UniFiFirmwareUpdates ? window.UniFiFirmwareUpdates.renderSiteUpdateButton(s) : '') +
                       '<button type="button" class="link-chip" data-action="site-devices" data-host="' + esc(s.hostId) + '" data-name="' + esc(s.name) + '">Inspect</button>' +
                     '</div>' +
                   '</div>'))
@@ -1743,11 +1744,15 @@
     el.hidden = false;
     const skip = new Set(['id', 'hostId', 'sev', 'isOnline', 'hasUpdate', 'apps']);
     const entries = Object.entries(row).filter(([k, v]) => !skip.has(k) && v !== '' && v !== null && v !== undefined);
+    const fwBtn = (row.hasUpdate && window.UniFiFirmwareUpdates)
+      ? window.UniFiFirmwareUpdates.renderDeviceUpdateButton(row)
+      : '';
     el.innerHTML =
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border-subtle);padding-bottom:8px">' +
         '<strong style="font-size:14px">' + esc(row.name || 'Details') + '</strong>' +
         statusMeta(row.sev || 'idle', row.status || '—') +
       '</div>' +
+      (fwBtn ? '<div class="firmware-detail-action">' + fwBtn + '</div>' : '') +
       '<div class="detail-kv">' +
         entries.map(([k, v]) => (
           '<span class="detail-k">' + esc(detailLabel(k)) + '</span>' +
@@ -1799,7 +1804,13 @@
         { key: 'site', label: 'Site', width: 145 },
         { key: 'model', label: 'Model', width: 120, mono: true },
         { key: 'ip', label: 'IP Address', width: 140, minWidth: 132, mono: true },
-        { key: 'version', label: 'Firmware', width: 115, mono: true }
+        { key: 'version', label: 'Firmware', width: 115, mono: true },
+        {
+          key: 'hasUpdate',
+          label: 'Action',
+          width: 100,
+          render: (r) => (window.UniFiFirmwareUpdates ? window.UniFiFirmwareUpdates.renderDeviceUpdateButton(r) : '')
+        }
       ]
     });
   }
@@ -1912,6 +1923,12 @@
       }
       normalizeData(state.raw);
       renderHeader();
+      if (window.UniFiFirmwareUpdates) {
+        window.UniFiFirmwareUpdates.refreshSession().catch(() => {});
+        if (state.raw.runtime && state.raw.runtime.canStartFirmwareUpdates) {
+          window.UniFiFirmwareUpdates.applyReadOnlyHeader(true);
+        }
+      }
       renderGauges();
       renderSites();
       renderProtectAndAccess();
@@ -2357,7 +2374,14 @@
         return { ok: false, status: resp.status, reason: path + ' is not available (' + resp.status + ')' };
       }
       if (!resp.ok) {
-        return { ok: false, status: resp.status, reason: path + ' returned HTTP ' + resp.status };
+        let data = null;
+        try { data = await resp.json(); } catch (_) { data = null; }
+        return {
+          ok: false,
+          status: resp.status,
+          data: data,
+          reason: (data && data.error) || (path + ' returned HTTP ' + resp.status)
+        };
       }
       const data = await resp.json();
       return { ok: true, status: resp.status, data, demoHeader: resp.headers.get('X-Demo-Mode') };
@@ -3823,6 +3847,22 @@
     window.UniFiHifiMusic.init({
       getVuEngine: () => vuEngine,
       getSkin: currentSkin,
+    });
+  }
+
+  if (window.UniFiFirmwareUpdates && typeof window.UniFiFirmwareUpdates.init === 'function') {
+    window.UniFiFirmwareUpdates.init({
+      fetchJson: fetchJson,
+      isDemoMode: isDemoMode,
+      esc: esc,
+      cloudUrl: cloudUrl,
+      cloudLinkHtml: cloudLinkHtml,
+      lockBackgroundScroll: lockBackgroundScroll,
+      unlockBackgroundScroll: unlockBackgroundScroll,
+      getModel: () => state.model,
+      onActivityRefresh: () => {
+        if (state.view === 'activity') renderActivity();
+      },
     });
   }
 

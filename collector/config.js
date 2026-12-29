@@ -54,6 +54,80 @@ function readSmKey(env) {
   ));
 }
 
+function readFirmwareKey(env) {
+  const direct = String(env.NOC_FIRMWARE_API_KEY || '').trim();
+  if (direct) return direct;
+  const fromFile = readKeyFile(credentialCandidates(
+    env,
+    env.NOC_FIRMWARE_API_KEY_FILE,
+    ['unifi_firmware_api_key', 'NOC_FIRMWARE_API_KEY']
+  ));
+  if (fromFile) return fromFile;
+  return '';
+}
+
+/** Live writes require the exact string "1" — not true/yes. */
+function firmwareEnabledExact(env) {
+  return String(env.NOC_FIRMWARE_UPDATES_ENABLED || '').trim() === '1';
+}
+
+function parseFirmwareAllowedUsers(raw) {
+  const out = [];
+  String(raw || '').split(',').forEach((part) => {
+    const s = part.trim();
+    if (!s) return;
+    const i = s.indexOf(':');
+    if (i <= 0) return;
+    const provider = s.slice(0, i).trim().toLowerCase();
+    let user = s.slice(i + 1).trim();
+    if (!provider || !user) return;
+    if (user.includes('@')) user = user.toLowerCase();
+    out.push({ provider: provider, user: user, key: provider + ':' + user });
+  });
+  return out;
+}
+
+function parseFirmwareAllowedHosts(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return { all: false, ids: new Set() };
+  if (s.toLowerCase() === 'all') return { all: true, ids: new Set() };
+  const ids = new Set();
+  s.split(',').forEach((p) => {
+    const id = p.trim();
+    if (id) ids.add(id);
+  });
+  return { all: false, ids: ids };
+}
+
+function isLoopbackAuthUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return false;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+function isFirmwareLiveEnabled(cfg) {
+  if (!cfg || !cfg.firmwareUpdatesEnabled) return false;
+  try {
+    if (cfg.firmwareDisableFile && fs.existsSync(cfg.firmwareDisableFile)) return false;
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+function isFirmwareHostAllowed(cfg, hostId) {
+  if (!cfg || !cfg.firmwareAllowedHosts) return false;
+  if (cfg.firmwareAllowedHosts.all) return !!hostId;
+  return !!(hostId && cfg.firmwareAllowedHosts.ids.has(hostId));
+}
+
 const DEFAULT_LOGOUT_URL = 'https://auth.nijemtech.com/logout';
 
 const HIFI_MUSIC_NAMES = ['hifi-track', 'hifi-intro', 'hifi-crackle'];
@@ -363,6 +437,13 @@ function loadConfig(env) {
 
   const hifiMusicDir = resolveHifiMusicDir(env.HIFI_MUSIC_PATH);
   const hifiMusic = resolveHifiMusicFiles(hifiMusicDir);
+  const resolvedDataDir = path.resolve(dataDir);
+  const firmwareDir = path.join(resolvedDataDir, 'firmware');
+  const firmwareDisableFile = String(env.NOC_FIRMWARE_DISABLE_FILE || '').trim()
+    || path.join(firmwareDir, 'disabled');
+  const firmwareKey = readFirmwareKey(env);
+  const authCheckRaw = String(env.NOC_AUTH_CHECK_URL || '').trim();
+  const authCheckUrl = isLoopbackAuthUrl(authCheckRaw) ? authCheckRaw : '';
 
   return {
     port: portRaw > 0 && portRaw <= 65535 ? portRaw : 8787,
@@ -384,13 +465,25 @@ function loadConfig(env) {
     agentsIngestPath: String(env.AGENTS_INGEST_PATH || '').trim(),
     ingestToken: String(env.INGEST_TOKEN || '').trim(),
     lmStudioBaseUrl: String(env.LM_STUDIO_BASE_URL || '').trim().replace(/\/$/, ''),
-    dataDir: path.resolve(dataDir),
-    snapshotsDir: path.resolve(dataDir, 'snapshots'),
+    dataDir: resolvedDataDir,
+    snapshotsDir: path.resolve(resolvedDataDir, 'snapshots'),
     fixturesPath: path.resolve(
       String(env.UNIFI_FIXTURES_PATH || '').trim() ||
       path.join(__dirname, '..', 'fixtures', 'demo-full.json')
     ),
     demoOverviewPath: path.resolve(webDir, 'demo-overview.json'),
+    // Firmware updates (live writes ship OFF)
+    firmwareUpdatesEnabled: firmwareEnabledExact(env),
+    firmwareDisableFile: firmwareDisableFile,
+    firmwareDir: firmwareDir,
+    firmwareApiKey: firmwareKey || readSmKey(env),
+    firmwareApiKeyDedicated: !!firmwareKey,
+    firmwareAllowedUsers: parseFirmwareAllowedUsers(env.NOC_FIRMWARE_ALLOWED_USERS),
+    firmwareAllowedHosts: parseFirmwareAllowedHosts(env.NOC_FIRMWARE_ALLOWED_HOSTS),
+    publicOrigin: String(env.NOC_PUBLIC_ORIGIN || 'https://noc.nijemtech.com').trim().replace(/\/$/, '')
+      || 'https://noc.nijemtech.com',
+    authCheckUrl: authCheckUrl,
+    authCheckUrlConfigured: !!authCheckUrl,
   };
 }
 
@@ -408,6 +501,13 @@ module.exports = {
   isSafeHifiTrackSlug,
   readProtectKey,
   readSmKey,
+  readFirmwareKey,
+  firmwareEnabledExact,
+  parseFirmwareAllowedUsers,
+  parseFirmwareAllowedHosts,
+  isLoopbackAuthUrl,
+  isFirmwareLiveEnabled,
+  isFirmwareHostAllowed,
   HIFI_MUSIC_NAMES,
   HIFI_MUSIC_EXTS,
   HIFI_TRACK_SLUG_RE,
