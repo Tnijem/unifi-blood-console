@@ -164,11 +164,12 @@
     return '<span class="status-inline ' + cls + '"><span class="s-dot" aria-hidden="true"></span><span>' + esc(label) + '</span></span>';
   }
 
-  function gaugeSvg(pct, colorVar, primaryText, secondaryText) {
+  function gaugeSvg(pct, colorVar, primaryText, secondaryText, meterId) {
     const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
     const fillLen = (clamped / 100) * ARC_VISIBLE;
     const skin = document.documentElement.getAttribute('data-skin') || 'hifi';
     const hifi = skin === 'hifi';
+    const missing = !Number.isFinite(pct);
     return (
       '<div class="gauge-svg-wrap"' + (hifi ? ' aria-hidden="true"' : '') + '>' +
         '<svg class="gauge-svg" viewBox="0 0 120 120" aria-hidden="true">' +
@@ -182,10 +183,10 @@
           (secondaryText ? '<span class="gauge-pct tabular">' + esc(secondaryText) + '</span>' : '') +
         '</div>' +
       '</div>' +
-      vuMeterSvg(clamped, 'g') +
+      vuMeterSvg(missing ? 0 : clamped, meterId || 'g', { missing }) +
       '<div class="vu-readout"' + (hifi ? '' : ' aria-hidden="true"') + '>' +
         (function () {
-          // Percentage reads on the left; ratio / sub-stat on the right
+          // Percentage reads on the left; ratio / sub-stat on the right — never jittered by needle bounce
           const pIsPct = /%/.test(String(primaryText)) || !secondaryText || !/%/.test(String(secondaryText));
           const left = pIsPct ? primaryText : secondaryText;
           const right = pIsPct ? secondaryText : primaryText;
@@ -218,10 +219,14 @@
     return -48 + (c / 100) * 96;
   }
 
-  function vuMeterSvg(pct, uid) {
-    const id = 'vu' + uid + '-' + (++vuSeq);
+  function vuMeterSvg(pct, meterId, opts) {
+    opts = opts || {};
+    const id = 'vu' + (meterId || 'g') + '-' + (++vuSeq);
+    const mid = esc(String(meterId || 'g'));
+    const missing = !!opts.missing;
+    const deg = vuAngle(pct);
     const parts = [];
-    parts.push('<div class="vu-wrap" aria-hidden="true">');
+    parts.push('<div class="vu-wrap" data-meter-id="' + mid + '" aria-hidden="true">');
     parts.push('<svg class="vu-svg" viewBox="0 0 180 86" preserveAspectRatio="xMidYMid meet">');
     parts.push('<defs>' +
       '<radialGradient id="' + id + 'g" cx="50%" cy="62%" r="72%">' +
@@ -235,14 +240,11 @@
       '</linearGradient>' +
       '<clipPath id="' + id + 'c"><rect x="3.5" y="3.5" width="173" height="79" rx="3" /></clipPath>' +
     '</defs>');
-    // Recessed dial frame + ice-blue backlit vellum
     parts.push('<rect x="2" y="2" width="176" height="82" rx="4" fill="url(#' + id + 'g)" stroke="#05090C" stroke-width="2.5" />');
     parts.push('<g clip-path="url(#' + id + 'c)">');
     parts.push('<rect x="3.5" y="3.5" width="173" height="14" fill="url(#' + id + 's)" />');
-    // Danger / caution band under the ticks: 0-70% red, 70-85% amber (left = trouble, right = sweet spot)
     parts.push('<path d="' + vuArcPath(62.5, -48, vuAngle(70)) + '" fill="none" stroke="#B91C1C" stroke-width="3" />');
     parts.push('<path d="' + vuArcPath(62.5, vuAngle(70), vuAngle(85)) + '" fill="none" stroke="#92400E" stroke-width="3" />');
-    // Curved scale arc
     parts.push('<path d="' + vuArcPath(68, -48, 48) + '" fill="none" stroke="#051017" stroke-width="1.1" />');
     for (let v = 0; v <= 100; v += 5) {
       const d = vuAngle(v);
@@ -257,29 +259,78 @@
       parts.push('<text x="' + x.toFixed(2) + '" y="' + (y + 3.2).toFixed(2) + '" text-anchor="middle" font-size="9" font-weight="700" ' +
         'font-family="var(--font-mono)" fill="#051017">' + label + '</text>');
     });
-    // Pivoting needle: starts at rest (-48deg) and swings to the value (damped analog spring)
-    const deg = vuAngle(pct);
-    parts.push('<g class="vu-needle" data-deg="' + deg.toFixed(2) + '" style="transform: rotate(-48deg)">' +
+    // Fixed true-reading mark (does not bounce); needle animates around it
+    if (!missing) {
+      parts.push('<g class="vu-true-mark" data-meter-id="' + mid + '" transform="rotate(' + deg.toFixed(2) + ' 90 96)">' +
+        '<line x1="90" y1="28" x2="90" y2="34" stroke="#051017" stroke-width="2" stroke-linecap="round" opacity="0.55" />' +
+        '<circle cx="90" cy="27" r="1.6" fill="#051017" opacity="0.7" />' +
+      '</g>');
+    }
+    parts.push('<g class="vu-needle" data-meter-id="' + mid + '" data-deg="' + deg.toFixed(2) + '" style="transform: rotate(' + (missing ? deg.toFixed(2) : '-48') + 'deg)">' +
       '<line x1="91" y1="97" x2="91" y2="23" stroke="#042433" stroke-width="2.2" stroke-linecap="round" opacity="0.45" />' +
       '<line x1="90" y1="96" x2="90" y2="22" stroke="#080D11" stroke-width="2.2" stroke-linecap="round" />' +
       '<line x1="90" y1="30" x2="90" y2="22" stroke="#D92D20" stroke-width="2.4" stroke-linecap="round" />' +
     '</g>');
     parts.push('</g>');
-    // Pivot cap at bottom center
     parts.push('<circle cx="90" cy="86" r="7" fill="#182026" stroke="#6E7B85" stroke-width="1.5" />');
     parts.push('<circle cx="90" cy="86" r="2.2" fill="#6E7B85" />');
     parts.push('</svg></div>');
     return parts.join('');
   }
 
-  function swingNeedles(root) {
-    const needles = (root || document).querySelectorAll('.vu-needle');
-    if (!needles.length) return;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        needles.forEach((n) => { n.style.transform = 'rotate(' + n.getAttribute('data-deg') + 'deg)'; });
-      });
+  // Shared HiFi needle engine (ballistics + decorative bounce). See web/vu-needles.js.
+  const vuApi = (typeof window !== 'undefined' && window.UniFiVuNeedles) ? window.UniFiVuNeedles : null;
+  const vuEngine = vuApi ? vuApi.createEngine() : null;
+  if (vuEngine && typeof window !== 'undefined') window.__unifiVuEngine = vuEngine;
+  let vuHoldTouchId = null;
+
+  function vuIntensityFor(kind) {
+    if (!vuApi) return 0;
+    return vuApi.intensityFromSignal(kind, state.model, state.homelab && state.homelab.traffic);
+  }
+
+  function syncVuNeedles(root, specs) {
+    if (!vuEngine || !vuApi) return;
+    if ((document.documentElement.getAttribute('data-skin') || '') !== 'hifi') {
+      vuEngine.stopLoop();
+      return;
+    }
+    vuEngine.syncFromDom(root || document, specs || []);
+    vuEngine.setModalOpen(!!(state.modal && state.modal.open));
+  }
+
+  function bindVuHold(root) {
+    const scope = root || document;
+    scope.querySelectorAll('.gauge-tile[data-gauge], .vu-wrap[data-meter-id]').forEach((el) => {
+      if (el.getAttribute('data-vu-hold') === '1') return;
+      el.setAttribute('data-vu-hold', '1');
+      const id = el.getAttribute('data-gauge') || el.getAttribute('data-meter-id');
+      if (!id || !vuEngine) return;
+      const set = (on) => vuEngine.setHolding(id, on);
+      el.addEventListener('mouseenter', () => set(true));
+      el.addEventListener('mouseleave', () => set(false));
+      el.addEventListener('focusin', () => set(true));
+      el.addEventListener('focusout', () => set(false));
+      el.addEventListener('touchstart', (ev) => {
+        if (vuHoldTouchId != null) return;
+        const t = ev.changedTouches && ev.changedTouches[0];
+        if (!t) return;
+        vuHoldTouchId = t.identifier;
+        set(true);
+      }, { passive: true });
+      el.addEventListener('touchend', (ev) => {
+        const t = ev.changedTouches && ev.changedTouches[0];
+        if (!t || t.identifier !== vuHoldTouchId) return;
+        vuHoldTouchId = null;
+        set(false);
+      }, { passive: true });
+      el.addEventListener('touchcancel', () => { vuHoldTouchId = null; set(false); }, { passive: true });
     });
+  }
+
+  function swingNeedles(root) {
+    // Legacy no-op kept for call sites; engine drives transforms via rAF.
+    if (vuEngine) vuEngine.ensureLoop();
   }
 
   function vuTone(colorVar) {
@@ -671,6 +722,12 @@
       demoToggle.removeAttribute('aria-label');
       demoToggle.textContent = label;
     }
+    const logout = $('logout-link');
+    if (logout) {
+      const href = (rt.logoutUrl && String(rt.logoutUrl).trim()) || logout.getAttribute('href') || 'https://auth.nijemtech.com/logout';
+      logout.setAttribute('href', href);
+      logout.setAttribute('title', 'Log out of NOC, Brains, and Fleet (shared nijemtech SSO)');
+    }
     const smLink = $('site-manager-cloud-link');
     if (smLink) {
       if (demoOn) {
@@ -738,6 +795,7 @@
         id: 'sites',
         title: 'Sites Online',
         pct: sitePct,
+        missing: totalSites === 0,
         color: degradedSites > 0 ? 'var(--status-warn)' : 'var(--status-ok)',
         primary: fmtPct(sitePct),
         secondary: healthySites + '/' + totalSites,
@@ -748,6 +806,7 @@
         id: 'devices',
         title: 'Devices Online',
         pct: devPct,
+        missing: totalDev === 0,
         color: offlineDev > 0 ? 'var(--accent-cyan)' : 'var(--status-ok)',
         primary: fmtPct(devPct),
         secondary: onlineDev + '/' + totalDev,
@@ -758,6 +817,7 @@
         id: 'firmware',
         title: 'Firmware Current',
         pct: fwPct,
+        missing: totalDev === 0,
         color: outdatedDev > 0 ? 'var(--status-warn)' : 'var(--status-ok)',
         primary: fmtPct(fwPct),
         secondary: currentDev + '/' + totalDev,
@@ -773,6 +833,7 @@
         id: 'wan',
         title: 'WAN Uptime',
         pct: avgWan !== null ? avgWan : 0,
+        missing: avgWan === null,
         color: avgWan === null ? 'var(--status-idle)' : avgWan >= 99.5 ? 'var(--status-ok)' : 'var(--status-warn)',
         primary: avgWan !== null ? fmtPct(avgWan) : '—',
         secondary: wanSites.length + ' WANs',
@@ -783,6 +844,7 @@
         id: 'protect',
         title: 'Protect Gear',
         pct: protPct,
+        missing: allProtect.length === 0,
         color: protOffline > 0 ? 'var(--status-warn)' : 'var(--status-ok)',
         primary: fmtPct(protPct),
         secondary: protOnline + '/' + allProtect.length,
@@ -793,6 +855,7 @@
         id: 'access',
         title: 'Access & Sensors',
         pct: accPct,
+        missing: accAndSens.length === 0,
         color: accAndSens.length === 0 ? 'var(--status-idle)' : accOnline === accAndSens.length ? 'var(--status-ok)' : 'var(--status-warn)',
         primary: fmtPct(accPct),
         secondary: accOnline + '/' + accAndSens.length,
@@ -811,7 +874,7 @@
             '<span class="inspect-arrow" aria-hidden="true">↗</span>' +
           '</span>' +
         '</div>' +
-        gaugeSvg(g.pct, g.color, g.primary, g.secondary) +
+        gaugeSvg(g.missing ? NaN : g.pct, g.color, g.primary, g.secondary, g.id) +
         '<span class="gauge-sub">' + esc(g.sub) + '</span>' +
       '</button>'
     )).join('');
@@ -820,7 +883,14 @@
       const btn = grid.querySelector('[data-gauge="' + g.id + '"]');
       if (btn) btn.addEventListener('click', g.onClick);
     }
-    swingNeedles(grid);
+    syncVuNeedles(grid, gauges.map((g) => ({
+      id: g.id,
+      kind: g.id,
+      pct: g.pct,
+      missing: g.missing,
+      intensity: vuIntensityFor(g.id),
+    })));
+    bindVuHold(grid);
   }
 
   function wanSegmentsHtml(site) {
@@ -1017,7 +1087,7 @@
           statusMeta(camOnline === m.protectCameras.length ? 'ok' : 'warn', camOnline + '/' + m.protectCameras.length + ' online') +
         '</div>' +
         '<div class="pa-body-split">' +
-          gaugeSvg(camPct, camOnline === m.protectCameras.length ? 'var(--status-ok)' : 'var(--status-warn)', camOnline + '/' + m.protectCameras.length, fmtPct(camPct)) +
+          gaugeSvg(m.protectCameras.length ? camPct : NaN, camOnline === m.protectCameras.length ? 'var(--status-ok)' : 'var(--status-warn)', camOnline + '/' + m.protectCameras.length, fmtPct(camPct), 'cameras') +
           '<div class="pa-list">' +
             (m.protectCameras.length ? m.protectCameras.map((c) => (
               '<button type="button" class="pa-row" data-pa="cameras">' +
@@ -1068,7 +1138,14 @@
         '<button type="button" class="pa-foot-btn" data-pa="access"><span>Inspect all Access hubs &amp; readers (' + m.accessHardware.length + ')</span><span aria-hidden="true">↗</span></button>' +
       '</article>';
 
-    swingNeedles(paGrid);
+    syncVuNeedles(paGrid, [{
+      id: 'cameras',
+      kind: 'cameras',
+      pct: camPct,
+      missing: m.protectCameras.length === 0,
+      intensity: vuIntensityFor('cameras'),
+    }]);
+    bindVuHold(paGrid);
     // Protect Cameras VU meter / radial gauge opens the same cameras drill-down
     const skin = document.documentElement.getAttribute('data-skin') || 'hifi';
     paGrid.querySelectorAll('.pa-body-split > .gauge-svg-wrap, .pa-body-split > .vu-wrap, .pa-body-split > .vu-readout').forEach((el) => {
@@ -1238,9 +1315,177 @@
   }
 
   // ---- Click-Anywhere Drill-Down Modal ----
+  // Background scroll lock: body overflow alone fails on iOS Safari, so we pin
+  // the document with position:fixed and restore the exact scrollY on close.
+  // Track last unlocked page Y on scroll + pointerdown so we can restore even
+  // when focus / automation scrolls the opener into view before openModal runs.
+  const scrollLock = {
+    depth: 0,
+    y: 0,
+    lastUnlockedY: 0,
+    pendingY: null,
+    pendingAt: 0,
+    bodyPad: '',
+    htmlOverflow: '',
+    bodyOverflow: '',
+    bodyPosition: '',
+    bodyTop: '',
+    bodyLeft: '',
+    bodyRight: '',
+    bodyWidth: ''
+  };
+
+  function readScrollY() {
+    return window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+  }
+
+  function rememberUnlockedScrollY() {
+    if (scrollLock.depth > 0) return;
+    scrollLock.lastUnlockedY = readScrollY();
+  }
+
+  function rememberPointerScrollY() {
+    if (scrollLock.depth > 0) return;
+    const y = readScrollY();
+    scrollLock.pendingY = y;
+    scrollLock.pendingAt = Date.now();
+    scrollLock.lastUnlockedY = y;
+  }
+
+  window.addEventListener('scroll', rememberUnlockedScrollY, { passive: true, capture: true });
+  document.addEventListener('pointerdown', rememberPointerScrollY, true);
+  document.addEventListener('touchstart', rememberPointerScrollY, { capture: true, passive: true });
+  document.addEventListener('mousedown', rememberPointerScrollY, true);
+
+  function scrollbarGutter() {
+    return Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+  }
+
+  function isScrollableTarget(el) {
+    let node = el;
+    while (node && node !== document.body && node !== document.documentElement) {
+      if (node.nodeType === 1) {
+        const style = window.getComputedStyle(node);
+        const oy = style.overflowY;
+        if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && node.scrollHeight > node.clientHeight + 1) {
+          return true;
+        }
+      }
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  function onLockTouchMove(ev) {
+    if (scrollLock.depth <= 0) return;
+    if (ev.touches && ev.touches.length > 1) return;
+    if (isScrollableTarget(ev.target)) return;
+    ev.preventDefault();
+  }
+
+  function onLockWheel(ev) {
+    if (scrollLock.depth <= 0) return;
+    if (isScrollableTarget(ev.target)) return;
+    ev.preventDefault();
+  }
+
+  function onLockKey(ev) {
+    if (scrollLock.depth <= 0) return;
+    const keys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Spacebar'];
+    if (keys.indexOf(ev.key) < 0) return;
+    const tag = (ev.target && ev.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (ev.target && ev.target.isContentEditable)) return;
+    if (isScrollableTarget(ev.target)) return;
+    ev.preventDefault();
+  }
+
+  function resolveLockScrollY(explicitY) {
+    const pendingFresh = scrollLock.pendingY != null && (Date.now() - scrollLock.pendingAt) < 1500;
+    const pending = pendingFresh ? scrollLock.pendingY : null;
+    const current = readScrollY();
+    const hinted = Number.isFinite(explicitY) && explicitY >= 0 ? explicitY : current;
+    // Prefer the last real page Y when focus/automation already scrolled the
+    // opener into view (current/hinted collapse to ~0 while lastUnlockedY holds).
+    const candidates = [hinted, current];
+    if (pending != null) candidates.push(pending);
+    if (scrollLock.lastUnlockedY > 0) candidates.push(scrollLock.lastUnlockedY);
+    return Math.max.apply(null, candidates);
+  }
+
+  function lockBackgroundScroll(explicitY) {
+    if (scrollLock.depth === 0) {
+      scrollLock.y = resolveLockScrollY(explicitY);
+      scrollLock.pendingY = null;
+      const body = document.body;
+      const html = document.documentElement;
+      scrollLock.htmlOverflow = html.style.overflow;
+      scrollLock.bodyOverflow = body.style.overflow;
+      scrollLock.bodyPosition = body.style.position;
+      scrollLock.bodyTop = body.style.top;
+      scrollLock.bodyLeft = body.style.left;
+      scrollLock.bodyRight = body.style.right;
+      scrollLock.bodyWidth = body.style.width;
+      scrollLock.bodyPad = body.style.paddingRight;
+      const gutter = scrollbarGutter();
+      html.style.overflow = 'hidden';
+      body.style.overflow = 'hidden';
+      body.style.position = 'fixed';
+      body.style.top = '-' + scrollLock.y + 'px';
+      body.style.left = '0';
+      body.style.right = '0';
+      body.style.width = '100%';
+      if (gutter > 0) body.style.paddingRight = gutter + 'px';
+      document.addEventListener('touchmove', onLockTouchMove, { passive: false });
+      document.addEventListener('wheel', onLockWheel, { passive: false });
+      document.addEventListener('keydown', onLockKey, true);
+      body.classList.add('modal-scroll-locked');
+      html.classList.add('modal-scroll-locked');
+    }
+    scrollLock.depth += 1;
+  }
+
+  function applyRestoredScrollY(y) {
+    const html = document.documentElement;
+    const body = document.body;
+    html.scrollTop = y;
+    body.scrollTop = y;
+    window.scrollTo(0, y);
+  }
+
+  function unlockBackgroundScroll() {
+    if (scrollLock.depth <= 0) return;
+    scrollLock.depth -= 1;
+    if (scrollLock.depth > 0) return;
+    const body = document.body;
+    const html = document.documentElement;
+    document.removeEventListener('touchmove', onLockTouchMove);
+    document.removeEventListener('wheel', onLockWheel);
+    document.removeEventListener('keydown', onLockKey, true);
+    body.classList.remove('modal-scroll-locked');
+    html.classList.remove('modal-scroll-locked');
+    html.style.overflow = scrollLock.htmlOverflow;
+    body.style.overflow = scrollLock.bodyOverflow;
+    body.style.position = scrollLock.bodyPosition;
+    body.style.top = scrollLock.bodyTop;
+    body.style.left = scrollLock.bodyLeft;
+    body.style.right = scrollLock.bodyRight;
+    body.style.width = scrollLock.bodyWidth;
+    body.style.paddingRight = scrollLock.bodyPad;
+    const y = scrollLock.y;
+    // Force reflow so scroll height returns before we restore Y (position:fixed
+    // collapses the scrollport on some engines, including headless Chrome).
+    void body.offsetHeight;
+    applyRestoredScrollY(y);
+    window.requestAnimationFrame(() => {
+      applyRestoredScrollY(y);
+    });
+    return y;
+  }
+
   function openModal(opts) {
+    const wasOpen = !!state.modal.open;
     state.modal.open = true;
-    state.modal.opener = document.activeElement;
+    if (!wasOpen) state.modal.opener = document.activeElement;
     state.modal.title = opts.title;
     state.modal.context = opts.context || 'All Sites';
     state.modal.columns = opts.columns;
@@ -1258,23 +1503,40 @@
     syncModalControls();
     renderModalTable();
     $('drilldown-modal').hidden = false;
+    // Resolve Y inside lockBackgroundScroll so pointerdown pendingY wins over
+    // any focus-driven scroll that happened between mousedown and click.
+    if (!wasOpen) lockBackgroundScroll();
+    if (vuEngine) vuEngine.setModalOpen(true);
     // Avoid popping the virtual keyboard on narrow viewports.
     if (window.matchMedia && window.matchMedia('(min-width: 821px)').matches) {
-      $('modal-search').focus();
+      $('modal-search').focus({ preventScroll: true });
     } else {
-      $('modal-close-btn').focus();
+      $('modal-close-btn').focus({ preventScroll: true });
     }
   }
 
   function closeModal() {
+    if (!state.modal.open) return;
     state.modal.open = false;
     $('drilldown-modal').hidden = true;
     closeModalSiteCombo(false);
     hidePopover();
+    const restoredY = unlockBackgroundScroll();
+    if (vuEngine) {
+      vuEngine.setModalOpen(false);
+      vuEngine.ensureLoop();
+    }
     const opener = state.modal.opener;
     state.modal.opener = null;
     if (opener && typeof opener.focus === 'function' && document.contains(opener)) {
-      try { opener.focus(); } catch (e) {}
+      try { opener.focus({ preventScroll: true }); } catch (e) {
+        try { opener.focus(); } catch (e2) {}
+      }
+    }
+    // Re-assert scroll after focus — some engines still nudge the viewport.
+    if (typeof restoredY === 'number') {
+      applyRestoredScrollY(restoredY);
+      window.requestAnimationFrame(() => applyRestoredScrollY(restoredY));
     }
   }
 
@@ -1346,6 +1608,8 @@
   }
 
   function renderModalTable() {
+    const wrap = $('modal-table-wrap');
+    const savedScroll = wrap ? wrap.scrollTop : 0;
     const q = state.modal.search.trim().toLowerCase();
     const filtered = state.modal.rows.filter((r) => {
       if (state.modal.status !== 'all' && r.sev !== state.modal.status) return false;
@@ -1358,7 +1622,7 @@
     $('modal-count').textContent = sorted.length + ' of ' + state.modal.rows.length;
     $('modal-foot-count').textContent = 'Showing ' + sorted.length + ' of ' + state.modal.rows.length + ' objects';
 
-    renderDataTable($('modal-table-wrap'), {
+    renderDataTable(wrap, {
       columns: state.modal.columns,
       rows: sorted,
       sort: state.modal.sort,
@@ -1375,6 +1639,8 @@
         renderModalTable();
       }
     });
+
+    if (wrap) wrap.scrollTop = savedScroll;
 
     const selected = sorted.find((r) => r.id === state.modal.selectedId) || null;
     renderModalDetail(selected);
@@ -1781,7 +2047,17 @@
       } catch (e) {}
     }
     syncSkinSwitch();
-    if (next === 'hifi') swingNeedles(document);
+    if (next === 'hifi') {
+      if (vuEngine) vuEngine.ensureLoop();
+      if (window.UniFiHifiMusic && typeof window.UniFiHifiMusic.onSkin === 'function') {
+        window.UniFiHifiMusic.onSkin('hifi');
+      }
+    } else {
+      if (vuEngine) vuEngine.stopLoop();
+      if (window.UniFiHifiMusic && typeof window.UniFiHifiMusic.onSkin === 'function') {
+        window.UniFiHifiMusic.onSkin('unifi');
+      }
+    }
   }
 
   const skinSwitch = $('skin-switch');
@@ -3016,7 +3292,25 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopTopologyMotion();
     else startTopologyMotion();
+    if (vuEngine) vuEngine.setTabHidden(!!document.hidden);
   });
+
+  if (window.matchMedia) {
+    try {
+      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const applyRm = () => { if (vuEngine) vuEngine.setReducedMotion(!!mq.matches); };
+      applyRm();
+      if (mq.addEventListener) mq.addEventListener('change', applyRm);
+      else if (mq.addListener) mq.addListener(applyRm);
+    } catch (e) {}
+  }
+
+  if (window.UniFiHifiMusic && typeof window.UniFiHifiMusic.init === 'function') {
+    window.UniFiHifiMusic.init({
+      getVuEngine: () => vuEngine,
+      getSkin: currentSkin,
+    });
+  }
 
   applyView();
   loadOverview(false);

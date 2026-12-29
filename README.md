@@ -77,6 +77,21 @@ Copy `.env.example`. Names only (no secrets in git):
 | `AGENTS_INGEST_PATH` | No | — | Agents JSON file (see `docs/ingest/agents.example.json`) |
 | `INGEST_TOKEN` | No | — | Bearer for `POST /api/ingest/agents` |
 | `LM_STUDIO_BASE_URL` | No | — | OpenAI-compatible base (e.g. `http://127.0.0.1:1234/v1`) |
+| `LOGOUT_URL` | No | `https://auth.nijemtech.com/logout` | Header **Log out** link (https or same-origin `/path`). Clears shared `nijemtech_sso` for NOC, Brains, and Fleet via the existing auth service — this app does not implement auth. |
+| `HIFI_MUSIC_PATH` | No | — | Directory of decorative HiFi music files (`hifi-track`, optional `hifi-intro` + `hifi-crackle`; `.m4a` preferred, `.mp3` fallback). Served from `/hifi-music/{track,intro,crackle}` with HTTP Range. Audio is not committed to the repo. |
+
+### HiFi VU needles (decorative)
+
+HiFi-skin analog meters use a shared `requestAnimationFrame` ballistics loop (`web/vu-needles.js`). Bounce is **decorative** (music-like envelope), not live traffic. Intensity may scale with real signals where available:
+
+| Meter | Intensity signal |
+| :--- | :--- |
+| Sites Online / Devices Online | Total Wi‑Fi + wired clients |
+| WAN Uptime | Site traffic counters when `/api/traffic` is present; else idle sway |
+| Protect Gear / Cameras | Protect camera + sensor count |
+| Firmware / Access | Idle constant sway only |
+
+Printed numbers and accessible values stay fixed. Offline / missing data parks the needle with no sway. Hover, focus, or touch-hold freezes a meter on its true reading. Optional HiFi music (when configured) drives needles from Web Audio analysers instead of the synthetic bounce while playing.
 
 ## API (Node)
 
@@ -85,6 +100,8 @@ All JSON responses: `Cache-Control: no-store`, `X-Read-Only: true`.
 | Method | Path | Notes |
 | :--- | :--- | :--- |
 | GET | `/`, `/assets/*` | UI |
+| GET | `/api/hifi-music` | Manifest for optional HiFi track/intro/crackle URLs |
+| GET | `/hifi-music/{track,intro,crackle}` | Audio bytes (Range); only when `HIFI_MUSIC_PATH` is set |
 | GET | `/api/overview` | UniFi + topology, tailnet, traffic, agents, activity, lmstudio (`?refresh=1`) |
 | GET | `/api/sites`, `/devices`, `/protect`, `/access`, `/runtime` | Compat |
 | GET | `/api/topology`, `/tailnet`, `/traffic`, `/agents`, `/activity` | Homelab feeds |

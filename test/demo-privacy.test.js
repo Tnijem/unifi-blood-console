@@ -84,12 +84,20 @@ function request(port, method, urlPath, headers, body) {
   });
 }
 
+function scrubAllowedConfigUrls(blob) {
+  // Public SSO logout endpoint is configured, not live telemetry.
+  return String(blob)
+    .replace(/https:\/\/auth\.nijemtech\.com\/logout/gi, 'https://auth.example.com/logout')
+    .replace(/"logoutUrl"\s*:\s*"[^"]*"/g, '"logoutUrl":"ALLOWED"');
+}
+
 function assertNoMarkers(blob, markers, label) {
+  const text = scrubAllowedConfigUrls(blob);
   for (const marker of markers) {
     if (marker === 'Neo') {
-      assert.equal(/\bNeo\b/.test(blob), false, label + ' leaked Neo');
+      assert.equal(/\bNeo\b/.test(text), false, label + ' leaked Neo');
     } else {
-      assert.equal(blob.toLowerCase().includes(marker.toLowerCase()), false, label + ' leaked ' + marker);
+      assert.equal(text.toLowerCase().includes(marker.toLowerCase()), false, label + ' leaked ' + marker);
     }
   }
 }
@@ -279,7 +287,8 @@ describe('demo privacy', () => {
       assert.equal(speed.headers['x-demo-mode'], 'true');
       assertNoMarkers(speed.body, LIVE_SECRETS, 'live mask speedtest ' + JSON.stringify(mode));
       const speedJson = JSON.parse(speed.body);
-      assert.equal(speedJson.available, true, speed.body);
+      assert.equal(speedJson.available, false, speed.body);
+      assert.match(String(speedJson.reason || ''), /demo mode/i);
     }
   });
 });

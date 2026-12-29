@@ -12,7 +12,9 @@
     "gen:fixtures": "node tools-gen-fixtures.js",
     "test": "node --test test/*.test.js",
     "test:a11y": "node test/a11y.mjs",
-    "lint": "node --check server/index.js && node --check collector/collect.js && node --check web/app.js",
+    "test:modal-scroll": "node test/modal-scroll.mjs",
+    "test:vu-needles": "node test/vu-needles-browser.mjs",
+    "lint": "node --check server/index.js && node --check collector/collect.js && node --check web/app.js && node --check web/vu-needles.js && node --check web/hifi-music.js",
     "test:screenshots": "node test/screenshots.mjs"
   },
   "engines": {

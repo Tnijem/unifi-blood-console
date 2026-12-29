@@ -4,7 +4,10 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const { URL } = require('url');
-const { loadConfig } = require('../collector/config');
+const {
+  loadConfig,
+  resolveHifiMusicAsset,
+} = require('../collector/config');
 const { buildOverviewPayload, collectOnce, latestPath } = require('../collector/collect');
 const { maskPayload, containsKnownRealIdentifiers } = require('../collector/mask');
 const { listModels, runSpeedtest } = require('../collector/sources/lmstudio');
@@ -20,6 +23,11 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.map': 'application/json; charset=utf-8',
+  '.m4a': 'audio/mp4',
+  '.mp3': 'audio/mpeg',
+  '.aac': 'audio/aac',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
 };
 
 const READ_ONLY_MSG = {
@@ -86,6 +94,16 @@ function safeJoin(root, rel) {
   return resolved;
 }
 
+function injectLogoutUrl(html, logoutUrl) {
+  const safe = String(logoutUrl || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return String(html).replace(/<a\b[^>]*\bid=["']logout-link["'][^>]*>/i, (tag) => {
+    if (/\bhref=["'][^"']*["']/i.test(tag)) {
+      return tag.replace(/\bhref=["'][^"']*["']/i, 'href="' + safe + '"');
+    }
+    return tag.replace(/>$/, ' href="' + safe + '">');
+  });
+}
+
 function serveStatic(cfg, urlPath, res, headOnly) {
   let rel = urlPath;
   if (rel === '/' || rel === '/index.html') rel = 'index.html';
@@ -103,7 +121,11 @@ function serveStatic(cfg, urlPath, res, headOnly) {
       return;
     }
     const ext = path.extname(file).toLowerCase();
-    send(res, 200, { 'Content-Type': MIME[ext] || 'application/octet-stream' }, data, headOnly);
+    let body = data;
+    if (rel === 'index.html') {
+      body = Buffer.from(injectLogoutUrl(data.toString('utf8'), cfg.logoutUrl), 'utf8');
+    }
+    send(res, 200, { 'Content-Type': MIME[ext] || 'application/octet-stream' }, body, headOnly);
   });
   return true;
 }
@@ -156,14 +178,107 @@ async function refreshPayload(state, force) {
   }
 }
 
+function hifiMusicManifest(cfg) {
+  const files = cfg.hifiMusic || {};
+  const available = !!(files.track);
+  return {
+    available,
+    track: available ? '/hifi-music/track' : null,
+    intro: files.intro ? '/hifi-music/intro' : null,
+    crackle: files.crackle ? '/hifi-music/crackle' : null,
+  };
+}
+
+function parseRange(header, size) {
+  const m = String(header || '').match(/^bytes=(\d*)-(\d*)$/i);
+  if (!m) return null;
+  let start = m[1] === '' ? null : parseInt(m[1], 10);
+  let end = m[2] === '' ? null : parseInt(m[2], 10);
+  if (start == null && end == null) return null;
+  if (start == null) {
+    // suffix bytes
+    const suffix = end;
+    if (!Number.isFinite(suffix) || suffix <= 0) return null;
+    start = Math.max(0, size - suffix);
+    end = size - 1;
+  } else {
+    if (!Number.isFinite(start) || start < 0 || start >= size) return null;
+    if (end == null || !Number.isFinite(end) || end >= size) end = size - 1;
+    if (end < start) return null;
+  }
+  return { start, end };
+}
+
+function serveHifiMusicFile(cfg, stem, req, res, headOnly) {
+  const file = resolveHifiMusicAsset(cfg.hifiMusic, stem);
+  if (!file) {
+    sendJson(res, 404, { error: 'hifi music asset not found' }, {}, headOnly);
+    return true;
+  }
+  // Ensure resolved path stays inside the configured music directory.
+  const root = path.resolve(cfg.hifiMusicDir || '');
+  const resolved = path.resolve(file);
+  if (!root || (resolved !== root && !resolved.startsWith(root + path.sep))) {
+    sendJson(res, 400, { error: 'invalid path' }, {}, headOnly);
+    return true;
+  }
+  let st;
+  try {
+    st = fs.statSync(resolved);
+  } catch {
+    sendJson(res, 404, { error: 'hifi music asset not found' }, {}, headOnly);
+    return true;
+  }
+  if (!st.isFile()) {
+    sendJson(res, 404, { error: 'hifi music asset not found' }, {}, headOnly);
+    return true;
+  }
+  const ext = path.extname(resolved).toLowerCase();
+  const type = MIME[ext] || 'application/octet-stream';
+  const size = st.size;
+  const range = parseRange(req.headers.range, size);
+  const baseHeaders = {
+    'Content-Type': type,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'public, max-age=3600',
+    'X-Read-Only': 'true',
+  };
+  if (!range) {
+    if (headOnly) {
+      res.writeHead(200, Object.assign({ 'Content-Length': size }, baseHeaders));
+      res.end();
+      return true;
+    }
+    res.writeHead(200, Object.assign({ 'Content-Length': size }, baseHeaders));
+    fs.createReadStream(resolved).pipe(res);
+    return true;
+  }
+  const chunk = range.end - range.start + 1;
+  const headers = Object.assign({}, baseHeaders, {
+    'Content-Length': chunk,
+    'Content-Range': 'bytes ' + range.start + '-' + range.end + '/' + size,
+  });
+  if (headOnly) {
+    res.writeHead(206, headers);
+    res.end();
+    return true;
+  }
+  res.writeHead(206, headers);
+  fs.createReadStream(resolved, { start: range.start, end: range.end }).pipe(res);
+  return true;
+}
+
 function withRuntime(state, payload, extraDemo) {
   const age = state.fetchedAt ? Math.floor((Date.now() - state.fetchedAt) / 1000) : 0;
+  const music = hifiMusicManifest(state.cfg);
   const runtime = Object.assign({}, payload.runtime || {}, {
     requests: state.requests,
     cacheAgeSec: age,
     demoMode: extraDemo || !!(payload.runtime && payload.runtime.demoMode) || state.cfg.demoMode,
     port: state.cfg.port,
     consoleTitle: state.cfg.consoleTitle,
+    logoutUrl: state.cfg.logoutUrl,
+    hifiMusicAvailable: !!music.available,
     readOnly: true,
   });
   return runtime;
@@ -208,6 +323,11 @@ async function handleApi(state, req, res, url, headOnly) {
     const payload = await refreshPayload(state, false);
     const runtime = withRuntime(state, payload, mask);
     sendJson(res, 200, masked(runtime), jsonHeaders(demoHeader), headOnly);
+    return;
+  }
+
+  if (p === '/api/hifi-music') {
+    sendJson(res, 200, hifiMusicManifest(cfg), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
@@ -304,7 +424,8 @@ async function handlePost(state, req, res, url) {
       sendJson(res, 400, { error: 'invalid JSON body' });
       return;
     }
-    if (cfg.demoMode) {
+    const requestMask = requestWantsMask(req, url);
+    if (cfg.demoMode || requestMask) {
       sendJson(res, 200, {
         configured: false,
         available: false,
@@ -312,14 +433,8 @@ async function handlePost(state, req, res, url) {
       }, { 'X-Demo-Mode': 'true' });
       return;
     }
-    const requestMask = requestWantsMask(req, url);
     const result = await runSpeedtest(cfg, body.model);
-    sendJson(
-      res,
-      200,
-      maybeMask(result, requestMask, false),
-      requestMask ? { 'X-Demo-Mode': 'true' } : {}
-    );
+    sendJson(res, 200, result);
     return;
   }
 
@@ -386,6 +501,17 @@ function createServer(options) {
 
       if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')) {
         serveStatic(cfg, url.pathname, res, headOnly);
+        return;
+      }
+
+      if (url.pathname.startsWith('/hifi-music/')) {
+        const stem = url.pathname.slice('/hifi-music/'.length).replace(/\/+$/, '');
+        // Only bare stems — reject nested paths / traversal.
+        if (!stem || stem.includes('/') || stem.includes('\\') || stem.includes('..')) {
+          sendJson(res, 400, { error: 'invalid path' }, {}, headOnly);
+          return;
+        }
+        serveHifiMusicFile(cfg, stem, req, res, headOnly);
         return;
       }
 

@@ -288,6 +288,11 @@ function createMasker() {
   function maskObject(obj) {
     const out = Array.isArray(obj) ? [] : {};
     for (const [k, v] of Object.entries(obj)) {
+      // Configured SSO logout URL is not live telemetry — leave it alone.
+      if (k === 'logoutUrl') {
+        out[k] = v;
+        continue;
+      }
       if (k === 'id' && typeof v === 'string' && (obj.object === 'model' || obj.ownedBy || obj.owned_by || v.includes('/') || /^lmstudio/i.test(v))) {
         out[k] = maskModel(v);
         continue;
