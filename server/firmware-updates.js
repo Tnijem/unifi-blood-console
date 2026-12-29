@@ -230,6 +230,7 @@ function createFirmwareUpdates(deps) {
   const demoPlans = new Map();
   let wakeTimer = null;
   let workerOwned = false;
+  const processingJobs = new Set();
 
   function liveOk() {
     return isFirmwareLiveEnabled(cfg);
@@ -285,14 +286,50 @@ function createFirmwareUpdates(deps) {
     return true;
   }
 
+  function firmwareNotConfiguredPayload(demo) {
+    return {
+      configured: false,
+      reason: 'not configured',
+      demo: !!demo,
+      liveEnabled: false,
+      capabilities: {
+        canViewUpdates: false,
+        canStartUpdates: false,
+        liveEnabled: false,
+        demo: !!demo,
+        reason: 'Firmware updates are not configured on this NOC.',
+        readOnlyHeader: true,
+        user: null,
+      },
+      sites: [],
+      devices: [],
+      hosts: [],
+      jobs: [],
+    };
+  }
+
+  function isFirmwareAuthConfigured() {
+    return !!(cfg && (cfg.authCheckUrl || cfg.demoMode));
+  }
+
   async function handleGetSession(req, res, ctx) {
     const sendJson = ctx.sendJson;
     const demo = !!ctx.demo;
+    // Unconfigured live installs: quiet 200 so the UI does not spam 503s.
+    // Writes still require auth + CSRF + live enable and stay fail-closed.
+    if (!demo && !cfg.demoMode && !isFirmwareAuthConfigured()) {
+      sendJson(res, 200, Object.assign(firmwareNotConfiguredPayload(false), {
+        csrfToken: null,
+        publicOrigin: cfg.publicOrigin,
+      }), jsonHeaders());
+      return;
+    }
     const user = await requireUser(req, res, sendJson, { demo });
     if (!user) return;
     const cap = auth.firmwareCapability(cfg, user, { demo });
     const csrf = auth.issueCsrf(cfg, user, req);
     sendJson(res, 200, {
+      configured: true,
       user: cap.user,
       capabilities: cap,
       csrfToken: csrf,
@@ -344,10 +381,14 @@ function createFirmwareUpdates(deps) {
   async function handleGetStatus(req, res, ctx) {
     const sendJson = ctx.sendJson;
     const demo = !!ctx.demo;
+    if (!demo && !cfg.demoMode && !isFirmwareAuthConfigured()) {
+      sendJson(res, 200, firmwareNotConfiguredPayload(false), jsonHeaders());
+      return;
+    }
     const user = await requireUser(req, res, sendJson, { demo });
     if (!user) return;
     if (demo) {
-      sendJson(res, 200, demoStatus(user, true), jsonHeaders({ 'X-Demo-Mode': 'true' }));
+      sendJson(res, 200, Object.assign(demoStatus(user, true), { configured: true }), jsonHeaders({ 'X-Demo-Mode': 'true' }));
       return;
     }
     const payload = await getOverview();
@@ -355,6 +396,7 @@ function createFirmwareUpdates(deps) {
     const cap = auth.firmwareCapability(cfg, user, { demo: false });
     const jobs = store.listJobs().filter((j) => !['dismissed'].includes(j.status)).slice(0, 50);
     sendJson(res, 200, {
+      configured: true,
       demo: false,
       liveEnabled: liveOk(),
       capabilities: cap,
@@ -988,9 +1030,10 @@ function createFirmwareUpdates(deps) {
       return;
     }
     (job.items || []).forEach((it) => {
-      if (it.status === 'queued') {
+      if (it.status === 'queued' || it.status === 'preparing') {
         it.status = 'skipped';
         it.reason = 'Stopped by user';
+        delete it.claimToken;
       }
     });
     if (!(job.items || []).some((it) => ['sending', 'accepted', 'updating'].includes(it.status))) {
@@ -1107,11 +1150,13 @@ function createFirmwareUpdates(deps) {
 
   function getRuntimeFlags(user, demo) {
     const cap = auth.firmwareCapability(cfg, user, { demo: !!demo });
+    const configured = !!(demo || cfg.demoMode || isFirmwareAuthConfigured());
     return {
       firmwareUpdatesLive: liveOk(),
       canStartFirmwareUpdates: cap.canStartUpdates,
       readOnly: cap.readOnlyHeader,
-      firmwareReason: cap.reason,
+      firmwareReason: configured ? (cap.reason || '') : 'not configured',
+      firmwareConfigured: configured,
     };
   }
 
@@ -1182,6 +1227,16 @@ function createFirmwareUpdates(deps) {
 
   async function processJob(jobId) {
     if (!liveOk()) return;
+    if (processingJobs.has(jobId)) return;
+    processingJobs.add(jobId);
+    try {
+      await processJobLocked(jobId);
+    } finally {
+      processingJobs.delete(jobId);
+    }
+  }
+
+  async function processJobLocked(jobId) {
     const job = store.loadJob(jobId);
     if (!job || job.demo) return;
     if (!['running', 'queued'].includes(job.status)) return;
@@ -1189,6 +1244,7 @@ function createFirmwareUpdates(deps) {
     const current = job.items.find((it) => ['sending', 'accepted', 'updating'].includes(it.status))
       || job.items.find((it) => it.status === 'queued');
     if (!current) {
+      // Ignore orphaned preparing — restart recovery requeues them.
       job.status = job.items.some((i) => i.status === 'failed' || i.status === 'unknown') ? 'failed' : 'succeeded';
       job.summary = summarizeJob(job);
       job.updatedAt = nowIso();
@@ -1201,109 +1257,138 @@ function createFirmwareUpdates(deps) {
     }
 
     if (current.status === 'queued') {
-      const siteRef = job.internalReference || current.internalReference;
-      const recheck = await recheckDeviceBeforeSend(job, current, siteRef);
+      const claimToken = crypto.randomBytes(12).toString('hex');
+      const claimed = store.claimItemForSend(jobId, current.id, claimToken);
+      if (!claimed.ok) return;
+
+      const siteRef = claimed.job.internalReference || current.internalReference;
+      const recheck = await recheckDeviceBeforeSend(claimed.job, current, siteRef);
+
+      // Always re-read after awaits — stop / another worker may have won.
+      const afterRecheck = store.loadJob(jobId);
+      if (!afterRecheck || !['running', 'queued'].includes(afterRecheck.status)) return;
+      const held = (afterRecheck.items || []).find((it) => it.id === current.id);
+      if (!held || held.status !== 'preparing' || held.claimToken !== claimToken) return;
+
       if (!recheck.ok) {
-        current.status = 'skipped';
-        current.reason = recheck.reason || 'Pre-send recheck failed';
-        job.updatedAt = nowIso();
-        store.saveJob(job);
+        store.releaseItemClaim(jobId, current.id, claimToken, {
+          status: 'skipped',
+          reason: recheck.reason || 'Pre-send recheck failed',
+        });
         store.appendAudit({
           kind: 'firmware.recheck_skip',
-          jobId: job.id,
+          jobId: jobId,
           device: current.name,
-          reason: current.reason,
+          reason: recheck.reason || 'Pre-send recheck failed',
         });
         store.upsertWake({
-          jobId: job.id,
+          jobId: jobId,
           kind: 'execute',
           dueAt: new Date(Date.now() + 200).toISOString(),
         });
         return;
       }
 
-      current.status = 'sending';
-      current.sentAt = nowIso();
-      job.updatedAt = nowIso();
-      store.saveJob(job);
+      const intent = store.confirmSendIntent(jobId, current.id, claimToken);
+      if (!intent.ok) return; // stopped or superseded — never send
+
       const result = await unifi.sendUpgradeCommand(cfg, {
-        hostId: job.hostId,
+        hostId: intent.job.hostId,
         internalReference: siteRef,
         mac: current.mac,
       }, deps.transport);
+
+      const afterSend = store.loadJob(jobId);
+      if (!afterSend) return;
+      const sentItem = (afterSend.items || []).find((it) => it.id === current.id);
+      if (!sentItem || sentItem.status !== 'sending') {
+        // Another path already moved this item (should be rare); do not resend.
+        return;
+      }
+
       if (result.accepted) {
-        current.status = 'accepted';
-        store.appendAudit({ kind: 'firmware.accepted', jobId: job.id, device: current.name });
+        sentItem.status = 'accepted';
+        store.appendAudit({ kind: 'firmware.accepted', jobId: afterSend.id, device: sentItem.name });
       } else if (result.failed) {
-        current.status = 'failed';
-        current.reason = 'Update rejected';
-        job.items.forEach((it) => {
-          if (it.status === 'queued') {
+        sentItem.status = 'failed';
+        sentItem.reason = 'Update rejected';
+        afterSend.items.forEach((it) => {
+          if (it.status === 'queued' || it.status === 'preparing') {
             it.status = 'skipped';
             it.reason = 'Stopped after failure';
+            delete it.claimToken;
           }
         });
-        store.appendAudit({ kind: 'firmware.rejected', jobId: job.id, device: current.name });
+        store.appendAudit({ kind: 'firmware.rejected', jobId: afterSend.id, device: sentItem.name });
       } else {
-        current.status = 'unknown';
-        current.reason = 'No confirmation from controller';
-        job.items.forEach((it) => {
-          if (it.status === 'queued') {
+        // Unknown outcome — person must check; never resend automatically.
+        sentItem.status = 'unknown';
+        sentItem.reason = 'No confirmation from controller';
+        afterSend.items.forEach((it) => {
+          if (it.status === 'queued' || it.status === 'preparing') {
             it.status = 'skipped';
             it.reason = 'Stopped after unknown result';
+            delete it.claimToken;
           }
         });
-        store.appendAudit({ kind: 'firmware.unknown', jobId: job.id, device: current.name });
+        store.appendAudit({ kind: 'firmware.unknown', jobId: afterSend.id, device: sentItem.name });
       }
-      job.updatedAt = nowIso();
-      store.saveJob(job);
+      afterSend.updatedAt = nowIso();
+      store.saveJob(afterSend);
       store.upsertWake({
-        jobId: job.id,
+        jobId: afterSend.id,
         kind: 'poll',
         dueAt: new Date(Date.now() + POLL_MS).toISOString(),
       });
       return;
     }
 
-    // Poll progress via legacy list (read-only)
+    // Poll progress via legacy list (read-only). Never treat unknown as resendable.
+    let pollJob = job;
+    let pollItem = current;
     const legacy = await unifi.fetchLegacyDevices(cfg, job.hostId, job.internalReference, deps.transport);
+    pollJob = store.loadJob(jobId) || pollJob;
+    if (!['running', 'queued'].includes(pollJob.status)) return;
+    pollItem = (pollJob.items || []).find((it) => it.id === current.id) || pollItem;
+    if (!['sending', 'accepted', 'updating'].includes(pollItem.status)) return;
+
     if (legacy.ok) {
       const byMac = new Map((legacy.items || []).map((d) => [d.mac, d]));
-      const d = byMac.get(unifi.normalizeMac(current.mac));
+      const d = byMac.get(unifi.normalizeMac(pollItem.mac));
       if (d) {
-        if (d.upgrading) current.status = 'updating';
-        if (!d.upgrading && d.version && unifi.versionsMatch(d.version, current.targetVersion) && String(d.state) !== '0') {
-          current.status = 'succeeded';
-          current.observedVersion = d.version;
-          store.appendAudit({ kind: 'firmware.item_succeeded', jobId: job.id, device: current.name });
-        } else if (!d.upgrading && d.version && !unifi.versionsMatch(d.version, current.targetVersion) && current.status === 'updating') {
-          // still waiting or different version
-          if (d.version && current.version && !unifi.versionsMatch(d.version, current.version)) {
-            current.observedVersion = d.version;
-            current.status = 'unknown';
-            current.reason = 'Device came back on a different version';
+        if (d.upgrading) pollItem.status = 'updating';
+        if (!d.upgrading && d.version && unifi.versionsMatch(d.version, pollItem.targetVersion) && String(d.state) !== '0') {
+          pollItem.status = 'succeeded';
+          pollItem.observedVersion = d.version;
+          store.appendAudit({ kind: 'firmware.item_succeeded', jobId: pollJob.id, device: pollItem.name });
+        } else if (!d.upgrading && d.version && !unifi.versionsMatch(d.version, pollItem.targetVersion) && pollItem.status === 'updating') {
+          if (d.version && pollItem.version && !unifi.versionsMatch(d.version, pollItem.version)) {
+            pollItem.observedVersion = d.version;
+            pollItem.status = 'unknown';
+            pollItem.reason = 'Device came back on a different version';
           }
         }
       }
     }
-    if (current.sentAt && Date.now() - Date.parse(current.sentAt) > UNKNOWN_AFTER_MS &&
-        ['accepted', 'updating', 'sending'].includes(current.status)) {
-      current.status = 'unknown';
-      current.reason = 'Timed out waiting for verification';
-      job.items.forEach((it) => {
-        if (it.status === 'queued') {
+    if (pollItem.sentAt && Date.now() - Date.parse(pollItem.sentAt) > UNKNOWN_AFTER_MS &&
+        ['accepted', 'updating', 'sending'].includes(pollItem.status)) {
+      pollItem.status = 'unknown';
+      pollItem.reason = 'Timed out waiting for verification';
+      pollJob.items.forEach((it) => {
+        if (it.status === 'queued' || it.status === 'preparing') {
           it.status = 'skipped';
           it.reason = 'Stopped after unknown result';
+          delete it.claimToken;
         }
       });
-      store.releaseConsoleLock(job.hostId, job.id, { unresolved: true });
+      store.releaseConsoleLock(pollJob.hostId, pollJob.id, { unresolved: true });
     }
-    job.updatedAt = nowIso();
-    store.saveJob(job);
-    if (['succeeded', 'failed', 'unknown', 'skipped'].includes(current.status)) {
-      store.upsertWake({ jobId: job.id, kind: 'execute', dueAt: new Date(Date.now() + 200).toISOString() });
+    pollJob.updatedAt = nowIso();
+    store.saveJob(pollJob);
+    if (['succeeded', 'failed', 'unknown', 'skipped'].includes(pollItem.status)) {
+      store.upsertWake({ jobId: pollJob.id, kind: 'execute', dueAt: new Date(Date.now() + 200).toISOString() });
     } else {
-      store.upsertWake({ jobId: job.id, kind: 'poll', dueAt: new Date(Date.now() + POLL_MS).toISOString() });
+      store.upsertWake({ jobId: pollJob.id, kind: 'poll', dueAt: new Date(Date.now() + POLL_MS).toISOString() });
     }
   }
 
@@ -1313,16 +1398,25 @@ function createFirmwareUpdates(deps) {
       workerOwned = store.tryAcquireProcessLock();
     }
     if (!workerOwned) return;
-    // Resume sending→unknown on restart
+    // Crash recovery: send intent without outcome → unknown (never resend).
+    // preparing with no send yet → requeue (nothing was sent).
     store.listJobs().forEach((job) => {
+      let dirty = false;
       (job.items || []).forEach((it) => {
         if (it.status === 'sending') {
           it.status = 'unknown';
-          it.reason = 'Interrupted while sending — monitoring only';
+          it.reason = 'Interrupted while sending — check UniFi; do not resend automatically';
+          delete it.claimToken;
+          dirty = true;
+        } else if (it.status === 'preparing') {
+          it.status = 'queued';
+          delete it.claimToken;
+          delete it.claimedAt;
+          dirty = true;
         }
       });
+      if (dirty) store.saveJob(job);
       if (job.status === 'running') {
-        store.saveJob(job);
         store.upsertWake({ jobId: job.id, kind: 'poll', dueAt: nowIso() });
       }
     });

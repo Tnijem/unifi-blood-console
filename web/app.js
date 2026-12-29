@@ -1371,7 +1371,13 @@
     // Row click + truncated cell hover popover
     hostEl.querySelectorAll('tbody tr').forEach((tr) => {
       const idx = Number(tr.getAttribute('data-row-idx'));
-      tr.addEventListener('click', () => cfg.onRowClick && cfg.onRowClick(cfg.rows[idx]));
+      tr.addEventListener('click', (ev) => {
+        // Firmware Update buttons own the click — do not rebuild the row (focus loss).
+        if (ev.target && ev.target.closest && ev.target.closest('.firmware-update-btn, [data-fw-action]')) {
+          return;
+        }
+        if (cfg.onRowClick) cfg.onRowClick(cfg.rows[idx]);
+      });
     });
     hostEl.querySelectorAll('tbody td').forEach((td) => {
       td.addEventListener('mouseenter', (ev) => {
@@ -1943,8 +1949,12 @@
       normalizeData(state.raw);
       renderHeader();
       if (window.UniFiFirmwareUpdates) {
-        window.UniFiFirmwareUpdates.refreshSession().catch(() => {});
-        if (state.raw.runtime && state.raw.runtime.canStartFirmwareUpdates) {
+        const rt = state.raw.runtime || {};
+        const fwReady = !!rt.demoMode || rt.firmwareConfigured !== false;
+        if (fwReady) {
+          window.UniFiFirmwareUpdates.refreshSession().catch(() => {});
+        }
+        if (rt.canStartFirmwareUpdates) {
           window.UniFiFirmwareUpdates.applyReadOnlyHeader(true);
         }
       }
@@ -4224,6 +4234,12 @@
     window.UniFiFirmwareUpdates.init({
       fetchJson: fetchJson,
       isDemoMode: isDemoMode,
+      isFirmwareConfigured: () => {
+        const rt = (state.raw && state.raw.runtime) || {};
+        if (isDemoMode() || rt.demoMode) return true;
+        if (!state.raw || !state.raw.runtime) return false;
+        return rt.firmwareConfigured !== false;
+      },
       esc: esc,
       cloudUrl: cloudUrl,
       cloudLinkHtml: cloudLinkHtml,

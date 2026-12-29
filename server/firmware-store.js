@@ -156,6 +156,67 @@ function createStore(cfg) {
     return { ok: true };
   }
 
+  /**
+   * Persistent exclusive claim on a queued item before any async pre-send work.
+   * Only one claimToken can own the item; overlapping workers fail closed.
+   */
+  function claimItemForSend(jobId, itemId, claimToken) {
+    const job = loadJob(jobId);
+    if (!job || !['running', 'queued'].includes(job.status)) {
+      return { ok: false, reason: 'job not runnable' };
+    }
+    const item = (job.items || []).find((it) => it.id === itemId);
+    if (!item) return { ok: false, reason: 'item missing' };
+    if (item.status !== 'queued') {
+      return { ok: false, reason: 'item not queued', status: item.status };
+    }
+    item.status = 'preparing';
+    item.claimToken = String(claimToken || '');
+    item.claimedAt = new Date().toISOString();
+    job.updatedAt = new Date().toISOString();
+    saveJob(job);
+    return { ok: true, job: job, item: item };
+  }
+
+  /**
+   * Record durable send intent (status=sending) only while this claim still owns
+   * the item. Call immediately before the upgrade request — never after.
+   */
+  function confirmSendIntent(jobId, itemId, claimToken) {
+    const job = loadJob(jobId);
+    if (!job || !['running', 'queued'].includes(job.status)) {
+      return { ok: false, reason: 'job not runnable' };
+    }
+    const item = (job.items || []).find((it) => it.id === itemId);
+    if (!item) return { ok: false, reason: 'item missing' };
+    if (item.status !== 'preparing' || item.claimToken !== String(claimToken || '')) {
+      return { ok: false, reason: 'claim lost or superseded', status: item.status };
+    }
+    const now = new Date().toISOString();
+    item.status = 'sending';
+    item.sentAt = now;
+    item.sendIntentAt = now;
+    delete item.claimToken;
+    job.updatedAt = now;
+    saveJob(job);
+    return { ok: true, job: job, item: item };
+  }
+
+  function releaseItemClaim(jobId, itemId, claimToken, patch) {
+    const job = loadJob(jobId);
+    if (!job) return { ok: false, reason: 'job missing' };
+    const item = (job.items || []).find((it) => it.id === itemId);
+    if (!item) return { ok: false, reason: 'item missing' };
+    if (item.claimToken && item.claimToken !== String(claimToken || '')) {
+      return { ok: false, reason: 'claim not held' };
+    }
+    Object.assign(item, patch || {});
+    delete item.claimToken;
+    job.updatedAt = new Date().toISOString();
+    saveJob(job);
+    return { ok: true, job: job, item: item };
+  }
+
   function releaseConsoleLock(hostId, jobId, opts) {
     opts = opts || {};
     const locks = getLocks();
@@ -258,6 +319,9 @@ function createStore(cfg) {
     getLocks,
     acquireConsoleLock,
     releaseConsoleLock,
+    claimItemForSend,
+    confirmSendIntent,
+    releaseItemClaim,
     rememberIdempotency,
     lookupIdempotency,
     appendAudit,

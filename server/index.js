@@ -333,6 +333,7 @@ function withRuntime(state, payload, extraDemo, firmwareFlags) {
     firmwareUpdatesLive: !!flags.firmwareUpdatesLive,
     canStartFirmwareUpdates: canStart,
     firmwareReason: flags.firmwareReason || '',
+    firmwareConfigured: flags.firmwareConfigured !== false,
   });
   return runtime;
 }

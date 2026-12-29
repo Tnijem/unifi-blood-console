@@ -2761,6 +2761,33 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   cursor: pointer;
   text-align: left;
 }
+@media (max-width: 640px) {
+  .agents-summary .status-tiles,
+  .agents-activity-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .agents-summary .status-tile {
+    padding: 8px 10px;
+    gap: 2px;
+  }
+  .agents-summary .status-tile-val {
+    font-size: 18px;
+  }
+  .agents-summary .status-tile-lbl {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
+  .agents-freshness {
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-size: 11px;
+  }
+  .agents-activity-note {
+    font-size: 12px;
+    margin-bottom: 8px;
+  }
+}
 .agents-activity-tiles .status-tile.is-active {
   border-color: var(--border-strong);
   box-shadow: inset 0 0 0 1px var(--border-strong);
@@ -3032,10 +3059,54 @@ table.data-table td.mono { font-variant-numeric: tabular-nums; }
   color: var(--text-muted);
 }
 .firmware-ack { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; }
+.fw-cell-name,
+.fw-cell-model {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+}
 @media (max-width: 640px) {
   .firmware-modal-panel { width: 100%; border: none; }
   .firmware-update-btn { min-height: 44px; min-width: 44px; }
   .firmware-modal-foot { flex-wrap: wrap; }
+  /* Stack plan rows so device/model names are fully readable at 390. */
+  .firmware-plan-table,
+  .firmware-plan-table tbody,
+  .firmware-plan-table tr,
+  .firmware-plan-table td {
+    display: block;
+    width: 100%;
+  }
+  .firmware-plan-table thead { display: none; }
+  .firmware-plan-table tr {
+    margin: 0 0 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background: var(--bg-inset);
+  }
+  .firmware-plan-table td {
+    padding: 4px 0;
+    border: none;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .firmware-plan-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 2px;
+  }
+  .firmware-plan-table td[data-label="Select"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .firmware-plan-table td[data-label="Select"]::before { margin-bottom: 0; }
 }
 
 /* Tailnet SSH IP control */

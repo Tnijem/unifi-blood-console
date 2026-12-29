@@ -15,7 +15,11 @@
   let statusCache = null;
   let pollTimer = 0;
   let activeJobId = null;
+  let activeJobTerminal = false;
   let lastFocus = null;
+  let lastFocusId = null;
+  let scrollLockHeld = false;
+  let linkContext = null;
 
   function esc(s) {
     if (hooks.esc) return hooks.esc(s);
@@ -86,12 +90,28 @@
     });
   }
 
+  function firmwareConfigured() {
+    if (isDemo()) return true;
+    if (hooks.isFirmwareConfigured) return !!hooks.isFirmwareConfigured();
+    if (session && session.configured === false) return false;
+    return true;
+  }
+
   async function refreshSession() {
     if (!hooks.fetchJson) return null;
+    if (!firmwareConfigured() && !isDemo()) {
+      session = null;
+      applyReadOnlyHeader(false);
+      return null;
+    }
     try {
       const path = '/api/firmware/session' + (isDemo() ? '?demo=1' : '');
       const res = await hooks.fetchJson(path);
       session = (res && res.ok && res.data) ? res.data : null;
+      if (session && session.configured === false) {
+        applyReadOnlyHeader(false);
+        return session;
+      }
       applyReadOnlyHeader(!!(session && session.capabilities && session.capabilities.canStartUpdates));
       return session;
     } catch (e) {
@@ -103,6 +123,10 @@
 
   async function fetchStatus() {
     if (!hooks.fetchJson) return null;
+    if (!firmwareConfigured() && !isDemo()) {
+      statusCache = null;
+      return null;
+    }
     const path = '/api/firmware/status' + (isDemo() ? '?demo=1' : '');
     const res = await hooks.fetchJson(path);
     statusCache = (res && res.ok && res.data) ? res.data : null;
@@ -133,11 +157,39 @@
     return res.data;
   }
 
+  function rememberFocus(el) {
+    const node = el || document.activeElement;
+    lastFocus = node;
+    lastFocusId = null;
+    if (node && node.getAttribute) {
+      lastFocusId = node.getAttribute('data-fw-focus-id') || node.id || null;
+    }
+  }
+
+  function restoreFocus() {
+    let target = null;
+    if (lastFocusId) {
+      target = document.querySelector('[data-fw-focus-id="' + lastFocusId.replace(/"/g, '') + '"]') ||
+        document.getElementById(lastFocusId);
+    }
+    if (!target && lastFocus && lastFocus.isConnected && lastFocus.focus) target = lastFocus;
+    if (target && target.focus) {
+      try { target.focus(); } catch (_) {}
+    }
+    lastFocus = null;
+    lastFocusId = null;
+  }
+
   function openModal() {
     const el = ensureModal();
-    lastFocus = document.activeElement;
+    const wasHidden = !!el.hidden;
+    if (wasHidden) rememberFocus(document.activeElement);
     el.hidden = false;
-    if (hooks.lockBackgroundScroll) hooks.lockBackgroundScroll();
+    // Lock once per open — progress refreshes must not nest scroll locks.
+    if (!scrollLockHeld && hooks.lockBackgroundScroll) {
+      hooks.lockBackgroundScroll();
+      scrollLockHeld = true;
+    }
     const cancel = el.querySelector('[data-fw="cancel"], [data-fw="close"]');
     if (cancel) cancel.focus();
     // Capture so Escape is handled before the drilldown window listener.
@@ -148,12 +200,14 @@
     stopPoll();
     const el = $('firmware-update-modal');
     if (el) el.hidden = true;
-    if (hooks.unlockBackgroundScroll) hooks.unlockBackgroundScroll();
-    document.removeEventListener('keydown', onKey, true);
-    if (lastFocus && lastFocus.focus) {
-      try { lastFocus.focus(); } catch (_) {}
+    if (scrollLockHeld && hooks.unlockBackgroundScroll) {
+      hooks.unlockBackgroundScroll();
+      scrollLockHeld = false;
     }
-    lastFocus = null;
+    document.removeEventListener('keydown', onKey, true);
+    activeJobId = null;
+    activeJobTerminal = false;
+    restoreFocus();
   }
 
   function onKey(ev) {
@@ -165,10 +219,10 @@
       ev.stopPropagation();
       if (confirming && !confirming.disabled) {
         closeModal();
-      } else if (!activeJobId) {
+      } else if (!activeJobId || activeJobTerminal) {
+        // Result / idle dialogs close; in-flight jobs keep Escape ignored.
         closeModal();
       }
-      // During an active job Escape is ignored (progress stays); focus stays in dialog.
     }
   }
 
@@ -187,10 +241,30 @@
     if (title) title.textContent = t;
   }
 
-  function cloudLink(label) {
+  function resolveLinkContext(ctx) {
+    ctx = Object.assign({}, linkContext || {}, ctx || {});
+    const app = ctx.app || 'network';
+    let hostId = ctx.hostId || null;
+    let hostType = ctx.hostType || null;
+    let siteSlug = ctx.siteSlug || null;
+    const model = hooks.getModel ? hooks.getModel() : null;
+    if (model && hostId) {
+      const host = (model.hosts || []).find((h) => h.id === hostId);
+      if (host) hostType = hostType || host.hostType || null;
+      if (!siteSlug && Array.isArray(model.sites)) {
+        const site = model.sites.find((s) => s.hostId === hostId && (!ctx.siteId || s.id === ctx.siteId || s.siteId === ctx.siteId));
+        if (site) siteSlug = site.siteSlug || null;
+      }
+    }
+    return { app: app, hostId: hostId, hostType: hostType, siteSlug: siteSlug, siteId: ctx.siteId || null };
+  }
+
+  function cloudLink(label, ctx) {
+    const resolved = resolveLinkContext(ctx);
     if (hooks.cloudLinkHtml && hooks.cloudUrl) {
+      const href = hooks.cloudUrl(resolved.app, resolved.hostId, resolved.hostType, resolved.siteSlug);
       return hooks.cloudLinkHtml(
-        hooks.cloudUrl('network'),
+        href,
         label || 'Open UniFi',
         '',
         isDemo() ? 'Cloud console link is off in demo — no live UniFi session' : 'Open in UniFi'
@@ -200,15 +274,24 @@
       return '<span class="cloud-link cloud-link-disabled" aria-disabled="true" title="Cloud console link is off in demo">' +
         esc(label || 'Open UniFi') + ' <em class="demo-link-off-hint">(demo · link off)</em></span>';
     }
-    return '<a class="cloud-link" href="https://unifi.ui.com" target="_blank" rel="noopener noreferrer">' +
+    // Fail closed to Site Manager root only when no host is known.
+    const fallback = resolved.hostId
+      ? ('https://unifi.ui.com/consoles/' + encodeURIComponent(resolved.hostId) + '/' +
+        (resolved.app === 'network'
+          ? ('network/' + encodeURIComponent(resolved.siteSlug || 'default') + '/dashboard')
+          : (resolved.app === 'access' ? 'access' : 'protect/dashboard')))
+      : 'https://unifi.ui.com';
+    return '<a class="cloud-link" href="' + esc(fallback) + '" target="_blank" rel="noopener noreferrer">' +
       esc(label || 'Open UniFi') + ' <span aria-hidden="true">↗</span></a>';
   }
 
-  function showDisabled() {
+  function showDisabled(opts) {
+    opts = opts || {};
+    linkContext = resolveLinkContext(opts);
     setTitle('Updates unavailable');
     setBody(
       '<p>Updates from NOC are turned off. Update this site in UniFi.</p>' +
-      '<p>' + cloudLink('Open UniFi') + '</p>'
+      '<p>' + cloudLink('Open UniFi', linkContext) + '</p>'
     );
     setFoot('<button type="button" class="btn btn-ghost" data-fw="cancel">Cancel</button>');
     openModal();
@@ -216,6 +299,7 @@
 
   function showUnifiFallback(opts) {
     opts = opts || {};
+    linkContext = resolveLinkContext(opts);
     setTitle(opts.title || 'Update in UniFi');
     let html = '';
     if (isDemo()) html += '<p class="firmware-demo-banner"><strong>Demo — no device will be changed</strong></p>';
@@ -227,7 +311,7 @@
     if (opts.outage) {
       html += '<p class="firmware-warn"><strong>' + esc(opts.outage) + '</strong></p>';
     }
-    html += '<p>' + cloudLink('Open UniFi') + '</p>';
+    html += '<p>' + cloudLink('Open UniFi', linkContext) + '</p>';
     setBody(html);
     setFoot('<button type="button" class="btn btn-ghost" data-fw="cancel">Cancel</button>');
     openModal();
@@ -235,6 +319,11 @@
 
   function renderConfirm(plan, opts) {
     opts = opts || {};
+    linkContext = resolveLinkContext({
+      hostId: plan.hostId || opts.hostId,
+      siteId: plan.siteId || opts.siteId,
+      app: 'network',
+    });
     setTitle('Update ' + (plan.siteName || opts.deviceName || 'devices'));
     let html = '';
     if (plan.demo || isDemo()) {
@@ -248,17 +337,19 @@
         ? true
         : !row.isGateway;
       html += '<tr data-item-id="' + esc(row.id) + '">' +
-        '<td><input type="checkbox" class="fw-select" data-id="' + esc(row.id) + '" data-gateway="' + (row.isGateway ? '1' : '0') + '"' +
+        '<td data-label="Select"><input type="checkbox" class="fw-select" data-id="' + esc(row.id) + '" data-gateway="' + (row.isGateway ? '1' : '0') + '"' +
           (pre ? ' checked' : '') + ' /></td>' +
-        '<td>' + esc(row.name) + '</td><td>' + esc(row.model) + '</td>' +
-        '<td class="mono">' + esc(row.version) + '</td><td class="mono">' + esc(row.targetVersion) + '</td></tr>';
+        '<td data-label="Device" class="fw-cell-name">' + esc(row.name) + '</td>' +
+        '<td data-label="Model" class="fw-cell-model">' + esc(row.model) + '</td>' +
+        '<td data-label="Current" class="mono">' + esc(row.version) + '</td>' +
+        '<td data-label="Target" class="mono">' + esc(row.targetVersion) + '</td></tr>';
     });
     html += '</tbody></table>';
     if ((plan.excluded || []).length) {
       html += '<h3 class="firmware-excluded-title">Cannot update from NOC</h3><ul class="firmware-excluded">';
       plan.excluded.forEach((ex) => {
         html += '<li><strong>' + esc(ex.name) + '</strong> — ' + esc(ex.reason || '') +
-          (ex.openInUnifi ? ' ' + cloudLink('Open UniFi') : '') + '</li>';
+          (ex.openInUnifi ? ' ' + cloudLink('Open UniFi', linkContext) : '') + '</li>';
       });
       html += '</ul>';
     }
@@ -325,6 +416,10 @@
 
   function showProgress(job) {
     activeJobId = job && job.id;
+    activeJobTerminal = !!(job && job.status && job.status !== 'running' && job.status !== 'queued');
+    if (job && job.hostId) {
+      linkContext = resolveLinkContext({ hostId: job.hostId, siteId: job.siteId, app: 'network' });
+    }
     setTitle('Updating ' + (job.siteName || 'devices'));
     renderJobBody(job);
     setFoot(
@@ -338,7 +433,8 @@
         : '')
     );
     openModal();
-    startPoll(job.id);
+    if (!activeJobTerminal) startPoll(job.id);
+    else stopPoll();
   }
 
   function renderJobBody(job) {
@@ -375,8 +471,7 @@
         renderJobBody(job);
         if (job.status !== 'running' && job.status !== 'queued') {
           stopPoll();
-          showProgress(job); // refresh footer actions
-          stopPoll();
+          showProgress(job); // refresh footer actions (does not re-lock scroll)
           if (hooks.onActivityRefresh) hooks.onActivityRefresh();
         }
       } catch (_) { /* keep polling */ }
@@ -391,6 +486,11 @@
   async function openUpdateFlow(opts) {
     opts = opts || {};
     ensureModal();
+    linkContext = resolveLinkContext({
+      hostId: opts.hostId,
+      siteId: opts.siteId,
+      app: opts.kind === 'protect' ? 'protect' : (opts.kind === 'access' ? 'access' : 'network'),
+    });
     await refreshSession();
     const canStart = session && session.capabilities && session.capabilities.canStartUpdates;
     const live = session && session.liveEnabled;
@@ -407,6 +507,9 @@
         message: messages[opts.kind] || messages.console,
         current: opts.current,
         target: opts.target,
+        hostId: opts.hostId,
+        siteId: opts.siteId,
+        app: opts.kind === 'protect' ? 'protect' : (opts.kind === 'access' ? 'access' : 'network'),
         outage: opts.kind === 'console'
           ? 'Updating a console can take every site on that console offline.'
           : (opts.kind === 'application'
@@ -418,12 +521,14 @@
 
     if (!canStart && !isDemo()) {
       if (!live) {
-        showDisabled();
+        showDisabled({ hostId: opts.hostId, siteId: opts.siteId });
         return;
       }
       showUnifiFallback({
         message: (session && session.capabilities && session.capabilities.reason) ||
           'Your NOC account can view updates but can\'t start them.',
+        hostId: opts.hostId,
+        siteId: opts.siteId,
       });
       return;
     }
@@ -474,6 +579,14 @@
     return n;
   }
 
+  function focusIdForSite(site) {
+    return 'fw-update-site-' + String((site && (site.id || site.hostId)) || 'unknown');
+  }
+
+  function focusIdForDevice(device) {
+    return 'fw-update-device-' + String((device && device.id) || 'unknown');
+  }
+
   function renderSiteUpdateButton(site) {
     const n = countUpdatesForSite(site);
     if (n <= 0 && !(site && site.pendingUpdates > 0)) {
@@ -483,7 +596,9 @@
       if (!has) return '';
     }
     const count = Math.max(n, 1);
-    return '<button type="button" class="btn btn-ghost firmware-update-btn" data-fw-action="site" data-site-id="' +
+    const focusId = focusIdForSite(site);
+    return '<button type="button" class="btn btn-ghost firmware-update-btn" id="' + esc(focusId) +
+      '" data-fw-focus-id="' + esc(focusId) + '" data-fw-action="site" data-site-id="' +
       esc(site.id) + '" data-host-id="' + esc(site.hostId) + '" data-site-name="' + esc(site.name) + '">Update (' +
       count + ')</button>';
   }
@@ -493,7 +608,9 @@
     const kind = device.isConsole ? 'console'
       : (device.productLine === 'protect' ? 'protect'
         : (device.productLine === 'access' ? 'access' : 'network'));
-    return '<button type="button" class="btn btn-ghost firmware-update-btn" data-fw-action="device" data-device-id="' +
+    const focusId = focusIdForDevice(device);
+    return '<button type="button" class="btn btn-ghost firmware-update-btn" id="' + esc(focusId) +
+      '" data-fw-focus-id="' + esc(focusId) + '" data-fw-action="device" data-device-id="' +
       esc(device.id) + '" data-site-id="' + esc(device.siteId || '') + '" data-host-id="' + esc(device.hostId || '') +
       '" data-kind="' + esc(kind) + '" data-name="' + esc(device.name) + '" data-version="' + esc(device.version) +
       '" data-target="' + esc(device.updateAvailable || device.targetVersion || '') + '">Update</button>';
@@ -549,15 +666,18 @@
     if (!action) return;
     ev.preventDefault();
     ev.stopPropagation();
+    rememberFocus(t);
     if (action === 'site') {
       openUpdateFlow({
         siteId: t.getAttribute('data-site-id'),
         siteName: t.getAttribute('data-site-name'),
+        hostId: t.getAttribute('data-host-id'),
         kind: 'network',
       });
     } else if (action === 'device') {
       openUpdateFlow({
         siteId: t.getAttribute('data-site-id'),
+        hostId: t.getAttribute('data-host-id'),
         deviceId: t.getAttribute('data-device-id'),
         deviceName: t.getAttribute('data-name'),
         kind: t.getAttribute('data-kind') || 'network',
@@ -571,7 +691,11 @@
     hooks = h || {};
     ensureModal();
     document.addEventListener('click', onClick);
-    refreshSession().then(() => fetchStatus().catch(() => {}));
+    // Demo can session immediately. Live waits until overview reports
+    // firmwareConfigured (avoids 503 spam when auth is absent).
+    if (isDemo()) {
+      refreshSession().then(() => fetchStatus().catch(() => {}));
+    }
   }
 
   return {
@@ -580,10 +704,18 @@
     applyReadOnlyHeader: applyReadOnlyHeader,
     renderSiteUpdateButton: renderSiteUpdateButton,
     renderDeviceUpdateButton: renderDeviceUpdateButton,
+    focusIdForSite: focusIdForSite,
+    focusIdForDevice: focusIdForDevice,
     openUpdateFlow: openUpdateFlow,
     getCompactJobBadge: getCompactJobBadge,
     showDisabled: showDisabled,
     showUnifiFallback: showUnifiFallback,
     _ensureModal: ensureModal,
+    _closeModal: closeModal,
+    _showProgress: showProgress,
+    _cloudLink: cloudLink,
+    _resolveLinkContext: resolveLinkContext,
+    _restoreFocus: restoreFocus,
+    _rememberFocus: rememberFocus,
   };
 });
