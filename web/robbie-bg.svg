@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" role="img" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2A1540"/>
+      <stop offset="38%" stop-color="#6B2D5C"/>
+      <stop offset="62%" stop-color="#C45C6A"/>
+      <stop offset="82%" stop-color="#E8894A"/>
+      <stop offset="100%" stop-color="#F2B06A"/>
+    </linearGradient>
+    <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F6C28A" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#F0A060" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#2A1540" stop-opacity="0.35"/>
+    </linearGradient>
+  </defs>
+  <rect width="1440" height="900" fill="url(#sky)"/>
+  <!-- Far ridge -->
+  <path fill="#4A2A58" fill-opacity="0.55" d="M0 620 C180 560 320 580 480 540 C640 500 760 530 920 510 C1080 490 1240 520 1440 480 L1440 900 L0 900 Z"/>
+  <!-- Mid ridge -->
+  <path fill="#3A1F4A" fill-opacity="0.72" d="M0 680 C220 620 400 650 560 610 C760 560 900 600 1100 570 C1240 550 1360 580 1440 560 L1440 900 L0 900 Z"/>
+  <!-- Near ridge -->
+  <path fill="#241433" d="M0 760 C160 710 340 740 520 700 C700 660 860 720 1040 690 C1200 665 1320 700 1440 680 L1440 900 L0 900 Z"/>
+  <rect width="1440" height="900" fill="url(#haze)"/>
+</svg>

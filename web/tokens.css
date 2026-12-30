@@ -126,3 +126,68 @@
   --shadow-modal:        0 26px 70px rgba(0, 0, 0, 0.72), 0 0 0 2px #8E97A0, 0 0 0 5px #3D2313;
   --shadow-popover:      0 12px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px #5A6E7D;
 }
+
+/* ---- Robbie skin tokens (dusk glass — original artwork) ---- */
+[data-skin="robbie"] {
+  --robbie-plum:         #2A1540;
+  --robbie-rose:         #C45C6A;
+  --robbie-amber:        #E8894A;
+  --robbie-gold:         #F0B45A;
+  --robbie-mint:         #5EEAD4;
+  --robbie-lavender:     #C4B5FD;
+  --robbie-teal:         #5EEAD4;
+  /* Opaque enough that white/lavender ink clears WCAG AA over amber dusk bands */
+  --robbie-glass:        rgba(28, 16, 40, 0.78);
+  --robbie-glass-strong: rgba(22, 12, 34, 0.88);
+  --robbie-glass-border: rgba(255, 236, 250, 0.22);
+  --robbie-glass-fallback: rgba(36, 20, 51, 0.94);
+
+  --bg-canvas:           transparent;
+  --bg-topbar:           transparent;
+  --bg-surface:          var(--robbie-glass);
+  --bg-elevated:         var(--robbie-glass-strong);
+  --bg-inset:            rgba(14, 8, 24, 0.72);
+  --bg-backdrop:         rgba(20, 10, 32, 0.62);
+
+  --border-hairline:     rgba(255, 236, 250, 0.12);
+  --border-subtle:       rgba(255, 236, 250, 0.18);
+  --border-strong:       rgba(255, 236, 250, 0.32);
+  --border-focus:        #F0B45A;
+
+  /* Near-white ink — AA against smoked glass over the lightest dusk band */
+  --text-primary:        #FFFBFE;
+  --text-secondary:      #F8F0FF;
+  --text-muted:          #F0E7FF;
+  --text-inverse:        #1A0B24;
+
+  --accent-cyan:         #F0B45A;
+  --accent-blue-fill:    #D97706;
+  --accent-blue-hov:     #B45309;
+  --accent-cyan-tint:    rgba(240, 180, 90, 0.16);
+
+  --status-ok:           #5EEAD4;
+  --status-ok-bar:       #2DD4BF;
+  --status-ok-tint:      rgba(94, 234, 212, 0.16);
+
+  --status-warn:         #FBBF24;
+  --status-warn-bar:     #F59E0B;
+  --status-warn-tint:    rgba(251, 191, 36, 0.16);
+
+  --status-crit:         #FB7185;
+  --status-crit-bar:     #F43F5E;
+  --status-crit-tint:    rgba(251, 113, 133, 0.16);
+
+  --status-idle:         #A78BFA;
+  --gauge-track:         rgba(255, 255, 255, 0.12);
+
+  --radius-sm:           10px;
+  --radius-md:           16px;
+  --radius-lg:           24px;
+
+  --font-sans: 'Sora', 'Manrope', 'Avenir Next', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --shadow-modal:        0 28px 80px rgba(10, 4, 20, 0.55), 0 0 0 1px rgba(240, 180, 90, 0.35);
+  --shadow-popover:      0 16px 40px rgba(10, 4, 20, 0.45), 0 0 0 1px rgba(255, 236, 250, 0.18);
+  --focus-ring:          0 0 0 2px rgba(26, 11, 36, 0.9), 0 0 0 4px #F0B45A;
+}

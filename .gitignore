@@ -12,3 +12,6 @@ server.log
 .*-backup/
 .polish-backup/
 .hifi-backup/
+data/snapshots/*.json
+!data/snapshots/.gitkeep
+node_modules/

@@ -1,0 +1,13 @@
+{
+  "skin": "hifi",
+  "width": 390,
+  "heights": {
+    "devices": 5248,
+    "devices_overflowX": false,
+    "agents": 1669,
+    "agents_overflowX": false,
+    "activity": 1066,
+    "activity_overflowX": false
+  },
+  "capturedAt": "2026-12-29T06:28:03.542Z"
+}

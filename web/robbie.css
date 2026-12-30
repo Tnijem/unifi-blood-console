@@ -1,0 +1,559 @@
+/* Robbie skin — dusk glass dashboard (original artwork). HiFi VU/music stay HiFi-only. */
+
+.robbie-sky,
+.robbie-rail,
+.robbie-page-head,
+.robbie-status-chips,
+.brand-text-robbie,
+.brand-mark-robbie {
+  display: none;
+}
+
+[data-skin="robbie"] .brand-mark-unifi,
+[data-skin="robbie"] .brand-text-default { display: none; }
+[data-skin="robbie"] .brand-mark-robbie { display: block; }
+[data-skin="robbie"] .brand-text-robbie {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+[data-skin="robbie"] .brand-text-robbie .brand-sub {
+  font-weight: 500;
+  font-size: 0.85em;
+  color: var(--text-muted);
+  opacity: 0.92;
+}
+
+/* Dark plum on <html> so free-floating ink (titles, section labels) clears WCAG AA
+   when axe/composites can't see the fixed sky SVG. Body stays transparent so the
+   dusk artwork shows through smoked glass panels. */
+html[data-skin="robbie"] {
+  background: #2A1540 !important;
+  background-image: none !important;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+html[data-skin="robbie"] body {
+  background: transparent !important;
+  background-image: none !important;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+[data-skin="robbie"] .robbie-sky {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: #2A1540;
+  background-image: url('/assets/robbie-bg.svg');
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+}
+
+[data-skin="robbie"] .topbar,
+[data-skin="robbie"] .container,
+[data-skin="robbie"] .robbie-rail {
+  position: relative;
+  z-index: 1;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  [data-skin="robbie"] .gauge-tile,
+  [data-skin="robbie"] .site-card,
+  [data-skin="robbie"] .pa-card,
+  [data-skin="robbie"] .device-card,
+  [data-skin="robbie"] .table-shell,
+  [data-skin="robbie"] .lm-panel,
+  [data-skin="robbie"] .topology-map,
+  [data-skin="robbie"] .agents-list .agent-card,
+  [data-skin="robbie"] .modal-panel,
+  [data-skin="robbie"] .robbie-rail,
+  [data-skin="robbie"] .topbar .seg-group,
+  [data-skin="robbie"] .skin-switch,
+  [data-skin="robbie"] .robbie-chip {
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-skin="robbie"] .gauge-tile,
+  [data-skin="robbie"] .site-card,
+  [data-skin="robbie"] .pa-card,
+  [data-skin="robbie"] .device-card,
+  [data-skin="robbie"] .table-shell,
+  [data-skin="robbie"] .lm-panel,
+  [data-skin="robbie"] .topology-map,
+  [data-skin="robbie"] .modal-panel,
+  [data-skin="robbie"] .robbie-rail {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(36, 20, 51, 0.92);
+  }
+  [data-skin="robbie"] .topology-packet { animation: none !important; }
+}
+
+/* ---- Chrome ---- */
+[data-skin="robbie"] .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: transparent;
+  border-bottom: none;
+  padding: 14px 20px 10px;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+[data-skin="robbie"] .topbar-center {
+  order: 2;
+  flex: 1 1 auto;
+  justify-content: center;
+  gap: 10px;
+}
+[data-skin="robbie"] .topbar-left { order: 1; }
+[data-skin="robbie"] .topbar-right {
+  order: 3;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+[data-skin="robbie"] #view-switch.seg-group {
+  background: var(--robbie-glass);
+  border: 1px solid var(--robbie-glass-border);
+  border-radius: var(--radius-pill);
+  padding: 4px;
+  box-shadow: 0 8px 28px rgba(10, 4, 20, 0.25);
+}
+[data-skin="robbie"] #view-switch .seg-btn {
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  padding: 8px 16px;
+  font-weight: 550;
+}
+[data-skin="robbie"] #view-switch .seg-btn.active {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+[data-skin="robbie"] .robbie-status-chips:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-skin="robbie"] .robbie-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--robbie-glass);
+  border: 1px solid var(--robbie-glass-border);
+  font-size: 12px;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+[data-skin="robbie"] .robbie-chip .s-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--status-ok);
+  box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.2);
+}
+
+[data-skin="robbie"] .skin-switch {
+  background: var(--robbie-glass);
+  border: 1px solid var(--robbie-glass-border);
+  border-radius: var(--radius-pill);
+  padding: 3px;
+}
+[data-skin="robbie"] .skin-switch button {
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 6px 10px;
+}
+[data-skin="robbie"] .skin-switch button[aria-pressed="true"] {
+  background: rgba(240, 180, 90, 0.22);
+  color: var(--text-primary);
+}
+
+[data-skin="robbie"] .topbar .btn,
+[data-skin="robbie"] .topbar .runtime-pill,
+[data-skin="robbie"] .logout-link {
+  background: var(--robbie-glass);
+  border: 1px solid var(--robbie-glass-border);
+  color: var(--text-primary);
+  border-radius: var(--radius-pill);
+}
+[data-skin="robbie"] .micro-tag {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--robbie-glass-border);
+  color: var(--text-secondary);
+}
+
+/* Floating left rail */
+[data-skin="robbie"] .robbie-rail:not([hidden]) {
+  display: none;
+}
+@media (min-width: 1025px) {
+  [data-skin="robbie"] .robbie-rail:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: fixed;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 35;
+    padding: 10px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--robbie-glass);
+    border: 1px solid var(--robbie-glass-border);
+    box-shadow: 0 12px 36px rgba(10, 4, 20, 0.3);
+  }
+  [data-skin="robbie"] .container {
+    padding-left: 72px;
+    padding-right: 24px;
+  }
+}
+[data-skin="robbie"] .robbie-rail-btn {
+  appearance: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+[data-skin="robbie"] .robbie-rail-btn:hover,
+[data-skin="robbie"] .robbie-rail-btn:focus-visible {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--robbie-glass-border);
+  outline: none;
+}
+[data-skin="robbie"] .robbie-rail-btn:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+/* Page head */
+[data-skin="robbie"] .robbie-page-head:not([hidden]) {
+  display: block;
+  margin: 8px 0 18px;
+  grid-column: 1 / -1;
+}
+[data-skin="robbie"] .robbie-page-title {
+  margin: 0;
+  font-size: clamp(28px, 3vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+  text-shadow: 0 1px 0 rgba(26, 11, 36, 0.35);
+}
+[data-skin="robbie"] .robbie-page-sub {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+/* Glass panels */
+[data-skin="robbie"] .gauge-tile,
+[data-skin="robbie"] .site-card,
+[data-skin="robbie"] .pa-card,
+[data-skin="robbie"] .device-card,
+[data-skin="robbie"] .table-shell,
+[data-skin="robbie"] .lm-panel,
+[data-skin="robbie"] .topology-map,
+[data-skin="robbie"] .agents-list .agent-card,
+[data-skin="robbie"] .activity-item {
+  background: var(--robbie-glass);
+  border: 1px solid var(--robbie-glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 10px 36px rgba(10, 4, 20, 0.22);
+}
+/* Solid fallback when backdrop-filter unsupported — already using rgba glass + fallback color on body */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-skin="robbie"] .gauge-tile,
+  [data-skin="robbie"] .site-card,
+  [data-skin="robbie"] .pa-card,
+  [data-skin="robbie"] .device-card,
+  [data-skin="robbie"] .table-shell,
+  [data-skin="robbie"] .lm-panel,
+  [data-skin="robbie"] .topology-map,
+  [data-skin="robbie"] .modal-panel {
+    background: var(--robbie-glass-fallback);
+  }
+}
+
+[data-skin="robbie"] .section-label {
+  color: var(--text-primary);
+  letter-spacing: 0.04em;
+}
+[data-skin="robbie"] .section-sub { color: var(--text-muted); }
+/* Keep section headings from touching the cards above them */
+[data-skin="robbie"] #view-devices > section + section {
+  margin-top: 20px;
+}
+[data-skin="robbie"] #view-devices > section .section-head {
+  margin-top: 4px;
+  margin-bottom: 12px;
+}
+
+[data-skin="robbie"] .s-dot.ok { background: var(--status-ok); }
+[data-skin="robbie"] .s-dot.warn { background: var(--status-warn); }
+[data-skin="robbie"] .s-dot.crit { background: var(--status-crit); }
+
+/*
+ * Devices layout: simple document flow for all desktop widths.
+ * Sticky two-column (topology/LM in a side rail) created empty left gaps and
+ * stacked LM over the gauges — do not restore that pattern.
+ * Order in HTML: gauges → topology → LM → sites → protect → hosts.
+ */
+[data-skin="robbie"] #view-devices {
+  display: block;
+}
+[data-skin="robbie"] #section-gauges,
+[data-skin="robbie"] #section-topology,
+[data-skin="robbie"] #section-lmstudio,
+[data-skin="robbie"] #section-sites,
+[data-skin="robbie"] #section-protect,
+[data-skin="robbie"] #section-hosts {
+  position: static;
+  grid-column: auto;
+  grid-row: auto;
+  max-height: none;
+  overflow: visible;
+}
+/* Topology gold packets / links for Robbie */
+[data-skin="robbie"] .topology-map {
+  min-height: 0;
+  max-height: none;
+  padding: 12px;
+}
+[data-skin="robbie"] .topology-map .topology-link {
+  stroke: var(--robbie-gold);
+  stroke-opacity: 0.88;
+  fill: none;
+  stroke-width: 1.6;
+}
+[data-skin="robbie"] .topology-map .topology-link.offline {
+  stroke: rgba(255, 236, 250, 0.28);
+  stroke-opacity: 0.55;
+}
+[data-skin="robbie"] .topology-packet {
+  fill: var(--robbie-gold);
+  filter: drop-shadow(0 0 4px rgba(240, 180, 90, 0.85));
+}
+[data-skin="robbie"] .topology-packet.tailnet {
+  fill: #FCD34D;
+}
+
+/* Device cards — image/icon on top */
+[data-skin="robbie"] .device-card-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 1399px) {
+  [data-skin="robbie"] .device-card-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 1024px) {
+  [data-skin="robbie"] .device-card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+[data-skin="robbie"] .device-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  padding: 10px 10px 10px;
+  min-height: 0;
+  cursor: pointer;
+  color: inherit;
+}
+[data-skin="robbie"] .device-card.is-compact-metrics {
+  padding: 8px 10px;
+  gap: 4px;
+}
+[data-skin="robbie"] .device-card.is-compact-metrics .device-card-art {
+  display: none;
+}
+[data-skin="robbie"] .device-card-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  margin-bottom: 6px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+}
+[data-skin="robbie"] .device-card-art svg {
+  width: 40px;
+  height: 40px;
+  opacity: 0.92;
+}
+[data-skin="robbie"] .device-card-name {
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+[data-skin="robbie"] .device-card-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+[data-skin="robbie"] .device-card .metric-bars {
+  margin-top: auto;
+  padding-top: 8px;
+}
+[data-skin="robbie"] .device-card .spark-mini {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin-top: 4px;
+}
+[data-skin="robbie"] .spark-sent { stroke: var(--robbie-lavender); fill: rgba(196, 181, 253, 0.28); }
+[data-skin="robbie"] .spark-recv { stroke: var(--robbie-teal); fill: rgba(94, 234, 212, 0.22); }
+
+/* Filter chips as pills */
+[data-skin="robbie"] .filter-chip,
+[data-skin="robbie"] #scope-switch .seg-btn,
+[data-skin="robbie"] #site-view-switch .seg-btn {
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+[data-skin="robbie"] .filter-chip.active,
+[data-skin="robbie"] #scope-switch .seg-btn.active {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
+  border-color: var(--robbie-glass-border);
+}
+
+/* LM panel waveform accent */
+[data-skin="robbie"] .lm-panel {
+  padding: 14px 16px;
+}
+[data-skin="robbie"] .lm-wave,
+[data-skin="robbie"] .lm-waveform {
+  color: var(--robbie-gold);
+}
+[data-skin="robbie"] .lm-stat strong {
+  color: var(--robbie-gold);
+}
+
+/* Modal glass */
+[data-skin="robbie"] .modal-backdrop {
+  background: rgba(20, 10, 32, 0.45);
+}
+[data-skin="robbie"] .modal-panel {
+  background: var(--robbie-glass-strong);
+  border: 1px solid rgba(240, 180, 90, 0.35);
+  border-radius: var(--radius-lg);
+  color: var(--text-primary);
+}
+/* Firmware dialog must stay opaque — glass washes out plan tables. */
+[data-skin="robbie"] .firmware-modal-backdrop {
+  background: rgba(12, 6, 22, 0.72);
+}
+[data-skin="robbie"] .firmware-modal-panel {
+  background: #1A1028;
+  color: var(--text-primary);
+  border-left: 1px solid rgba(240, 180, 90, 0.4);
+  border-right: 1px solid rgba(240, 180, 90, 0.4);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+[data-skin="robbie"] .firmware-modal-head,
+[data-skin="robbie"] .firmware-modal-foot {
+  background: #221533;
+  border-color: rgba(240, 180, 90, 0.28);
+}
+[data-skin="robbie"] .firmware-modal-body {
+  background: #1A1028;
+  color: var(--text-primary);
+}
+[data-skin="robbie"] .firmware-plan-table,
+[data-skin="robbie"] .firmware-job-items {
+  color: var(--text-primary);
+}
+[data-skin="robbie"] .firmware-demo-banner {
+  background: #2A1A3D;
+  border-color: rgba(240, 180, 90, 0.35);
+  color: var(--text-primary);
+}
+[data-skin="robbie"] .vu-wrap,
+[data-skin="robbie"] .vu-readout,
+[data-skin="robbie"] .vu-jewel,
+[data-skin="robbie"] .hifi-transport {
+  display: none !important;
+}
+[data-skin="robbie"] .gauge-svg-wrap {
+  display: block;
+}
+
+/* Inputs */
+[data-skin="robbie"] .input {
+  background: rgba(14, 8, 24, 0.45);
+  border: 1px solid var(--robbie-glass-border);
+  color: var(--text-primary);
+  border-radius: var(--radius-pill);
+}
+[data-skin="robbie"] .input::placeholder { color: var(--text-muted); }
+
+/* Hide noisy chrome on narrow to keep switcher usable */
+@media (max-width: 850px) {
+  [data-skin="robbie"] .topbar .cloud-link-top,
+  [data-skin="robbie"] .topbar #quick-find-btn .btn-kbd,
+  [data-skin="robbie"] .topbar .runtime-pill {
+    display: none;
+  }
+  [data-skin="robbie"] .skin-switch button {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 640px) {
+  [data-skin="robbie"] .container {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  [data-skin="robbie"] .robbie-page-title { font-size: 26px; }
+  [data-skin="robbie"] .device-card-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  [data-skin="robbie"] .topbar-center {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  [data-skin="robbie"] #scope-switch {
+    max-width: 100%;
+    overflow-x: visible;
+    flex-wrap: wrap;
+    width: auto;
+  }
+  [data-skin="robbie"] #scope-switch .seg-btn {
+    flex: 0 0 auto;
+    width: auto;
+  }
+}
