@@ -1,0 +1,231 @@
+{
+  "source": "grok-bots-local",
+  "updatedAt": "2026-12-29T07:57:09.096956Z",
+  "staleAfterSec": 720,
+  "items": [
+    {
+      "id": "bot-01",
+      "name": "Harbor Watch",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-29T07:55:09.096956Z"
+    },
+    {
+      "id": "bot-02",
+      "name": "Ledger Relay",
+      "title": "Title for Ledger",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-29T07:52:09.096956Z"
+    },
+    {
+      "id": "bot-03",
+      "name": "Cipher Desk",
+      "title": "Title for Cipher",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-29T07:48:09.096956Z"
+    },
+    {
+      "id": "bot-04",
+      "name": "Atlas Brief",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-29T05:57:09.096956Z"
+    },
+    {
+      "id": "bot-05",
+      "name": "Ember Scout",
+      "title": "Title for Ember",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-29T01:57:09.096956Z"
+    },
+    {
+      "id": "bot-06",
+      "name": "Grove Index",
+      "title": "Title for Grove",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-28T19:57:09.096956Z"
+    },
+    {
+      "id": "bot-07",
+      "name": "Keel Digest",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-28T11:57:09.096956Z"
+    },
+    {
+      "id": "bot-08",
+      "name": "Nova Pulse",
+      "title": "Title for Nova",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-27T07:57:09.096956Z"
+    },
+    {
+      "id": "bot-09",
+      "name": "Quill Audit",
+      "title": "Title for Quill",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-26T07:57:09.096956Z"
+    },
+    {
+      "id": "bot-10",
+      "name": "Ridge Sync",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-24T07:57:09.096956Z"
+    },
+    {
+      "id": "bot-11",
+      "name": "Sable Note",
+      "title": "Title for Sable",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-23T07:57:09.096956Z"
+    },
+    {
+      "id": "bot-12",
+      "name": "Tide Check",
+      "title": "Title for Tide",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-19T07:57:09.096956Z"
+    },
+    {
+      "id": "bot-13",
+      "name": "Vellum Bot",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-15T07:57:09.096956Z"
+    },
+    {
+      "id": "bot-14",
+      "name": "Willow Ping",
+      "title": "Title for Willow",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-11-29T07:57:09.096956Z"
+    },
+    {
+      "id": "bot-15",
+      "name": "Zinc Sweep",
+      "title": "Title for Zinc",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-10-30T07:57:09.096956Z"
+    },
+    {
+      "id": "bot-16",
+      "name": "Amber Log",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-09-30T07:57:09.096956Z"
+    },
+    {
+      "id": "bot-17",
+      "name": "Birch Alert",
+      "title": "Title for Birch",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-29T07:55:09.096956Z"
+    },
+    {
+      "id": "bot-18",
+      "name": "Coral Queue",
+      "title": "Title for Coral",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-29T07:52:09.096956Z"
+    },
+    {
+      "id": "bot-19",
+      "name": "Drift Mail",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-29T07:48:09.096956Z"
+    },
+    {
+      "id": "bot-20",
+      "name": "Echo Nest",
+      "title": "Title for Echo",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-29T05:57:09.096956Z"
+    },
+    {
+      "id": "bot-21",
+      "name": "Fern Route",
+      "title": "Title for Fern",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-29T01:57:09.096956Z"
+    },
+    {
+      "id": "bot-22",
+      "name": "This is an intentionally very long bot name that exceeds seventy characters for wrap testing on phone and desktop cards",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-28T19:57:09.096956Z"
+    },
+    {
+      "id": "bot-23",
+      "name": "Glass Meter",
+      "title": "Title for Glass",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-28T11:57:09.096956Z"
+    },
+    {
+      "id": "bot-24",
+      "name": "Helix Sort",
+      "title": "Title for Helix",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-27T07:57:09.096956Z"
+    },
+    {
+      "id": "bot-25",
+      "name": "Silent Shell",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z"
+    },
+    {
+      "id": "bot-26",
+      "name": "Bare Title",
+      "title": "",
+      "status": "unknown",
+      "statusBasis": "activity",
+      "updatedAt": "2026-12-29T07:57:09.096956Z",
+      "lastRunAt": "2026-12-29T07:54:09.096956Z"
+    }
+  ]
+}

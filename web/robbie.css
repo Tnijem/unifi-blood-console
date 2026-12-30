@@ -471,6 +471,35 @@ html[data-skin="robbie"] body {
   border-radius: var(--radius-lg);
   color: var(--text-primary);
 }
+/* Firmware dialog must stay opaque — glass washes out plan tables. */
+[data-skin="robbie"] .firmware-modal-backdrop {
+  background: rgba(12, 6, 22, 0.72);
+}
+[data-skin="robbie"] .firmware-modal-panel {
+  background: #1A1028;
+  color: var(--text-primary);
+  border-left: 1px solid rgba(240, 180, 90, 0.4);
+  border-right: 1px solid rgba(240, 180, 90, 0.4);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+[data-skin="robbie"] .firmware-modal-head,
+[data-skin="robbie"] .firmware-modal-foot {
+  background: #221533;
+  border-color: rgba(240, 180, 90, 0.28);
+}
+[data-skin="robbie"] .firmware-modal-body {
+  background: #1A1028;
+  color: var(--text-primary);
+}
+[data-skin="robbie"] .firmware-plan-table,
+[data-skin="robbie"] .firmware-job-items {
+  color: var(--text-primary);
+}
+[data-skin="robbie"] .firmware-demo-banner {
+  background: #2A1A3D;
+  border-color: rgba(240, 180, 90, 0.35);
+  color: var(--text-primary);
+}
 [data-skin="robbie"] .vu-wrap,
 [data-skin="robbie"] .vu-readout,
 [data-skin="robbie"] .vu-jewel,

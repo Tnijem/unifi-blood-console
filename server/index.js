@@ -11,7 +11,9 @@ const {
 const { buildOverviewPayload, collectOnce, latestPath } = require('../collector/collect');
 const { maskPayload, containsKnownRealIdentifiers } = require('../collector/mask');
 const { listModels, runSpeedtest } = require('../collector/sources/lmstudio');
-const { writeAgents } = require('../collector/sources/agents');
+const { writeAgents, readAgents } = require('../collector/sources/agents');
+const { createFirmwareUpdates } = require('./firmware-updates');
+const { isFirmwareLiveEnabled } = require('../collector/config');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -31,8 +33,19 @@ const MIME = {
 };
 
 const READ_ONLY_MSG = {
-  error: 'read-only console: only GET/HEAD allowed, except POST /api/lmstudio/speedtest and authenticated POST /api/ingest/agents',
+  error: 'read-only console: only GET/HEAD allowed, except POST /api/lmstudio/speedtest, authenticated POST /api/ingest/agents, and firmware update POSTs when enabled',
 };
+
+const FIRMWARE_POSTS = new Set([
+  '/api/firmware/preview',
+  '/api/firmware/jobs',
+]);
+
+function isFirmwarePostPath(pathname) {
+  if (FIRMWARE_POSTS.has(pathname)) return true;
+  const m = String(pathname || '').match(/^\/api\/firmware\/jobs\/([^/]+)\/(stop|recheck|dismiss)$/);
+  return !!m;
+}
 
 function parseCookies(header) {
   const out = {};
@@ -131,13 +144,19 @@ function serveStatic(cfg, urlPath, res, headOnly) {
 }
 
 function createState(cfg) {
-  return {
+  const state = {
     cfg,
     payload: null,
     fetchedAt: 0,
     requests: 0,
     inflight: null,
+    firmware: null,
   };
+  state.firmware = createFirmwareUpdates({
+    cfg: cfg,
+    getOverviewPayload: async () => refreshPayload(state, false),
+  });
+  return state;
 }
 
 async function refreshPayload(state, force) {
@@ -284,18 +303,37 @@ function serveHifiMusicFile(cfg, stem, req, res, headOnly) {
   return true;
 }
 
-function withRuntime(state, payload, extraDemo) {
+function resolveFirmwareRuntimeFlags(state, demo) {
+  if (!state.firmware || typeof state.firmware.getRuntimeFlags !== 'function') return {};
+  // GET overview/runtime has no session; in demo mode expose demo-capable flags.
+  // Live mode stays fail-closed until /api/firmware/session verifies the user.
+  const demoUser = (demo || state.cfg.demoMode)
+    ? { provider: 'demo', user: 'demo', email: 'demo@example.invalid', name: 'Demo', key: 'demo:demo' }
+    : null;
+  return state.firmware.getRuntimeFlags(demoUser, !!demo || !!state.cfg.demoMode);
+}
+
+function withRuntime(state, payload, extraDemo, firmwareFlags) {
   const age = state.fetchedAt ? Math.floor((Date.now() - state.fetchedAt) / 1000) : 0;
   const music = hifiMusicManifest(state.cfg);
+  const flags = firmwareFlags || resolveFirmwareRuntimeFlags(state, extraDemo);
+  const canStart = !!flags.canStartFirmwareUpdates;
+  const demoMode = !!(extraDemo || state.cfg.demoMode || (payload.runtime && payload.runtime.demoMode));
+  // Demo never mutates real UniFi — keep readOnly true. Live updates flip
+  // readOnly off only when the signed-in user can actually start jobs.
   const runtime = Object.assign({}, payload.runtime || {}, {
     requests: state.requests,
     cacheAgeSec: age,
-    demoMode: extraDemo || !!(payload.runtime && payload.runtime.demoMode) || state.cfg.demoMode,
+    demoMode: demoMode,
     port: state.cfg.port,
     consoleTitle: state.cfg.consoleTitle,
     logoutUrl: state.cfg.logoutUrl,
     hifiMusicAvailable: !!music.available,
-    readOnly: true,
+    readOnly: demoMode ? true : !canStart,
+    firmwareUpdatesLive: !!flags.firmwareUpdatesLive,
+    canStartFirmwareUpdates: canStart,
+    firmwareReason: flags.firmwareReason || '',
+    firmwareConfigured: flags.firmwareConfigured !== false,
   });
   return runtime;
 }
@@ -350,6 +388,16 @@ async function handleApi(state, req, res, url, headOnly) {
   if (p === '/api/overview') {
     const payload = await refreshPayload(state, force);
     const body = Object.assign({}, payload, { runtime: withRuntime(state, payload, mask) });
+    if (!cfg.demoMode && cfg.agentsIngestPath) {
+      try {
+        body.agents = Object.assign({}, readAgents(cfg.agentsIngestPath), { servedAt: new Date().toISOString() });
+      } catch (_) { /* keep snapshot agents */ }
+    }
+    if (state.firmware && body.activity) {
+      body.activity = {
+        events: state.firmware.mergeActivityEvents((body.activity && body.activity.events) || []),
+      };
+    }
     sendJson(res, 200, masked(body), jsonHeaders(demoHeader), headOnly);
     return;
   }
@@ -402,14 +450,49 @@ async function handleApi(state, req, res, url, headOnly) {
 
   if (p === '/api/agents') {
     const payload = await refreshPayload(state, force);
-    sendJson(res, 200, masked(payload.agents || { items: [] }), jsonHeaders(demoHeader), headOnly);
+    const agents = !cfg.demoMode && cfg.agentsIngestPath
+      ? Object.assign({}, readAgents(cfg.agentsIngestPath), { servedAt: new Date().toISOString() })
+      : (payload.agents || { items: [] });
+    sendJson(res, 200, masked(agents), jsonHeaders(demoHeader), headOnly);
     return;
   }
 
   if (p === '/api/activity') {
     const payload = await refreshPayload(state, force);
-    sendJson(res, 200, masked(payload.activity || { events: [] }), jsonHeaders(demoHeader), headOnly);
+    let activity = payload.activity || { events: [] };
+    if (state.firmware) {
+      activity = { events: state.firmware.mergeActivityEvents(activity.events || []) };
+    }
+    sendJson(res, 200, masked(activity), jsonHeaders(demoHeader), headOnly);
     return;
+  }
+
+  if (p === '/api/firmware/status') {
+    await state.firmware.handleGetStatus(req, res, {
+      demo: mask,
+      sendJson: (r, status, obj, headers) => sendJson(r, status, mask ? maskPayload(obj) : obj, Object.assign(jsonHeaders(demoHeader), headers || {}), headOnly),
+    });
+    return;
+  }
+
+  if (p === '/api/firmware/session') {
+    await state.firmware.handleGetSession(req, res, {
+      demo: mask,
+      sendJson: (r, status, obj, headers) => sendJson(r, status, obj, Object.assign(jsonHeaders(demoHeader), headers || {}), headOnly),
+    });
+    return;
+  }
+
+  if (p.startsWith('/api/firmware/jobs/')) {
+    const parts = p.split('/');
+    const jobId = parts[4];
+    if (parts.length === 5 && jobId) {
+      await state.firmware.handleGetJob(req, res, {
+        demo: mask,
+        sendJson: (r, status, obj, headers) => sendJson(r, status, obj, Object.assign(jsonHeaders(demoHeader), headers || {}), headOnly),
+      }, jobId);
+      return;
+    }
   }
 
   if (p === '/api/lmstudio/models') {
@@ -486,12 +569,45 @@ async function handlePost(state, req, res, url) {
     return;
   }
 
+  if (p === '/api/firmware/preview') {
+    const requestMask = requestWantsMask(req, url);
+    await state.firmware.handlePostPreview(req, res, {
+      demo: cfg.demoMode || requestMask,
+      sendJson,
+    });
+    return;
+  }
+
+  if (p === '/api/firmware/jobs') {
+    const requestMask = requestWantsMask(req, url);
+    await state.firmware.handlePostJobs(req, res, {
+      demo: cfg.demoMode || requestMask,
+      sendJson,
+    });
+    return;
+  }
+
+  const fwJobAction = String(p || '').match(/^\/api\/firmware\/jobs\/([^/]+)\/(stop|recheck|dismiss)$/);
+  if (fwJobAction) {
+    const requestMask = requestWantsMask(req, url);
+    const jobId = fwJobAction[1];
+    const action = fwJobAction[2];
+    const ctx = { demo: cfg.demoMode || requestMask, sendJson };
+    if (action === 'stop') await state.firmware.handlePostStop(req, res, ctx, jobId);
+    else if (action === 'recheck') await state.firmware.handlePostRecheck(req, res, ctx, jobId);
+    else await state.firmware.handlePostDismiss(req, res, ctx, jobId);
+    return;
+  }
+
   sendJson(res, 405, READ_ONLY_MSG);
 }
 
 function createServer(options) {
   const cfg = (options && options.config) || loadConfig(options && options.env);
   const state = createState(cfg);
+  if (state.firmware && typeof state.firmware.startWorkers === 'function') {
+    try { state.firmware.startWorkers(); } catch (_) { /* fail closed quietly */ }
+  }
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -502,7 +618,11 @@ function createServer(options) {
       const headOnly = method === 'HEAD';
 
       if (method === 'POST') {
-        if (url.pathname === '/api/lmstudio/speedtest' || url.pathname === '/api/ingest/agents') {
+        if (
+          url.pathname === '/api/lmstudio/speedtest' ||
+          url.pathname === '/api/ingest/agents' ||
+          isFirmwarePostPath(url.pathname)
+        ) {
           await handlePost(state, req, res, url);
           return;
         }
@@ -561,6 +681,21 @@ function createServer(options) {
 
   server.state = state;
   server.cfg = cfg;
+
+  const stopFirmwareWorkers = () => {
+    if (state.firmware && typeof state.firmware.stopWorkers === 'function') {
+      try { state.firmware.stopWorkers(); } catch (_) { /* ignore */ }
+    }
+  };
+  server.on('close', stopFirmwareWorkers);
+  // Wrap close so callers that only listen for the callback still stop workers
+  // before the event loop drains (setInterval otherwise keeps tests hanging).
+  const origClose = server.close.bind(server);
+  server.close = function closeWithFirmwareShutdown(cb) {
+    stopFirmwareWorkers();
+    return origClose(cb);
+  };
+
   return server;
 }
 
